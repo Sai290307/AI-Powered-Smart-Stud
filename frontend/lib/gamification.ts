@@ -1,4 +1,4 @@
-const API_BASE = "http://localhost:5000/api";
+import { API_BASE } from "./api";
 
 export interface GamificationData {
   xp: number;

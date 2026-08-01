@@ -22,19 +22,17 @@ import {
   LogOut,
   Save,
   Loader2,
-  GraduationCap,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from "@/hooks/useAuth";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { useTheme } from "next-themes";
-import { ArrowLeft } from "lucide-react";
+import { DashboardShell } from "@/components/layout/dashboard-shell";
 
 export default function SettingsPage() {
   const { user, logout, isLoading: authLoading } = useAuth();
   const router = useRouter();
-  const { theme, setTheme, systemTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -74,27 +72,9 @@ export default function SettingsPage() {
   const lastName = nameParts.slice(1).join(" ") || "";
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b border-border/30 bg-background/80 backdrop-blur-sm sticky top-0 z-10">
-        <div className="max-w-4xl mx-auto px-4 py-4 flex items-center gap-4">
-          <Link
-            href="/dashboard"
-            className="p-2 rounded-xl hover:bg-accent/10 transition-colors"
-          >
-            <ArrowLeft className="w-5 h-5 text-foreground" />
-          </Link>
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl gradient-brand flex items-center justify-center shadow-lg shadow-blue-500/20">
-              <GraduationCap className="w-5 h-5 text-white" />
-            </div>
-            <span className="text-xl font-extrabold gradient-text">
-              Settings
-            </span>
-          </div>
-        </div>
-      </header>
-
-      <div className="max-w-4xl mx-auto px-4 py-8 space-y-10 pb-20">
+    <DashboardShell>
+      <main className="bg-aurora min-h-full">
+        <div className="max-w-4xl mx-auto px-4 py-8 space-y-10 pb-20">
         <Tabs defaultValue="profile" className="w-full">
           <TabsList className="grid w-full grid-cols-4 h-14 p-1 bg-muted/50 border border-border/30 rounded-2xl">
             <TabsTrigger
@@ -407,6 +387,7 @@ export default function SettingsPage() {
           </div>
         </Tabs>
       </div>
-    </div>
+      </main>
+    </DashboardShell>
   );
 }

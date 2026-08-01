@@ -17,12 +17,11 @@ import {
   Users,
   GraduationCap,
   BrainCircuit,
-  FileText,
-  ArrowLeft,
+  Target,
 } from "lucide-react";
 import Link from "next/link";
-import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
+import { API_BASE } from "@/lib/api";
 
 const Login = () => {
   const [email, setEmail] = useState("");
@@ -39,7 +38,7 @@ const Login = () => {
     setErrorMsg("");
 
     try {
-      const response = await fetch("http://localhost:5000/api/auth/login", {
+      const response = await fetch(`${API_BASE}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
@@ -94,6 +93,47 @@ const Login = () => {
               Upload any document and get AI-powered summaries, quizzes, flashcards,
               and concept cards instantly.
             </p>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.15 }}
+            className="w-full max-w-md space-y-3 mb-10"
+          >
+            {[
+              {
+                icon: BrainCircuit,
+                title: "AI Summaries & Insights",
+                desc: "Condense 200-page documents in seconds",
+                color: "text-blue-500",
+                bg: "bg-blue-50 dark:bg-blue-950/30",
+              },
+              {
+                icon: Target,
+                title: "Smart Quizzes & Flashcards",
+                desc: "Active recall that actually sticks",
+                color: "text-emerald-500",
+                bg: "bg-emerald-50 dark:bg-emerald-950/30",
+              },
+              {
+                icon: Zap,
+                title: "Gamified Learning",
+                desc: "Earn XP, level up, and stay consistent",
+                color: "text-orange-500",
+                bg: "bg-orange-50 dark:bg-orange-950/30",
+              },
+            ].map((item, i) => (
+              <div key={i} className="flex items-center gap-4 p-4 rounded-2xl glass-card">
+                <div className={`p-2.5 rounded-xl ${item.bg} ${item.color} shrink-0`}>
+                  <item.icon className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-foreground">{item.title}</p>
+                  <p className="text-xs text-muted-foreground">{item.desc}</p>
+                </div>
+              </div>
+            ))}
           </motion.div>
 
           <motion.div

@@ -18,7 +18,6 @@ import {
   Loader2,
   FileText,
   BookOpen,
-  GraduationCap,
 } from "lucide-react";
 import {
   BarChart,
@@ -34,7 +33,8 @@ import {
 } from "recharts";
 import { useAuth } from "@/hooks/useAuth";
 import { useRouter } from "next/navigation";
-import { DashboardHeader } from "@/components/layout/dashboard-header";
+import { DashboardShell } from "@/components/layout/dashboard-shell";
+import { API_BASE } from "@/lib/api";
 
 const COLORS = ["#3b82f6", "#06b6d4", "#8b5cf6", "#ec4899"];
 
@@ -43,8 +43,8 @@ interface Document {
   filename: string;
   status: string;
   createdAt: string;
-  quizzes: any[];
-  flashcards: any[];
+  quizzes: unknown[];
+  flashcards: unknown[];
   summary?: string;
 }
 
@@ -72,12 +72,9 @@ export default function ProgressPage() {
     const fetchData = async () => {
       try {
         setIsLoading(true);
-        const docRes = await fetch(
-          "http://localhost:5000/api/content/documents",
-          {
-            headers: { Authorization: `Bearer ${user.token}` },
-          },
-        );
+        const docRes = await fetch(`${API_BASE}/content/documents`, {
+          headers: { Authorization: `Bearer ${user.token}` },
+        });
 
         if (docRes.ok) {
           const docData = await docRes.json();
@@ -88,7 +85,7 @@ export default function ProgressPage() {
           for (const doc of (docData.data || []) as Document[]) {
             try {
               const attemptRes = await fetch(
-                `http://localhost:5000/api/content/documents/${doc._id}/quiz-attempt`,
+                `${API_BASE}/content/documents/${doc._id}/quiz-attempt`,
                 { headers: { Authorization: `Bearer ${user.token}` } },
               );
               if (attemptRes.ok) {
@@ -212,10 +209,10 @@ export default function ProgressPage() {
   const recentActivities = activities.slice(0, 4);
 
   return (
-    <div className="min-h-screen bg-background">
-      <DashboardHeader />
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="space-y-10 pb-20">
+    <DashboardShell>
+      <main className="bg-aurora min-h-full">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="space-y-10 pb-20">
           <div>
             <h2 className="text-3xl font-bold text-foreground tracking-tight">
               Your Progress
@@ -466,7 +463,8 @@ export default function ProgressPage() {
             </CardContent>
           </Card>
         </div>
+      </div>
       </main>
-    </div>
+    </DashboardShell>
   );
 }

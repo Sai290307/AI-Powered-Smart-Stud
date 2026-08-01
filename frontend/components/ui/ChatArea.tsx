@@ -19,7 +19,6 @@ import {
   X,
   Eye,
   EyeOff,
-  Menu,
   MessageSquare,
   FileQuestion,
 } from "lucide-react";
@@ -28,6 +27,7 @@ import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
+import { API_BASE } from "@/lib/api";
 
 interface Message {
   id: string;
@@ -106,9 +106,7 @@ export function ChatArea() {
         .map((m) => `${m.role}: ${m.content}`)
         .join("\\n");
 
-      const response = await fetch(
-        "http://localhost:5000/api/ai/generate-text",
-        {
+      const response = await fetch(`${API_BASE}/ai/generate-text`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -207,7 +205,7 @@ export function ChatArea() {
   };
 
   return (
-    <div className="flex h-screen w-full bg-background overflow-hidden">
+    <div className="flex h-full w-full bg-background overflow-hidden">
       {/* Animated Background */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute -top-1/2 -left-1/4 w-[200%] h-[200%]">
@@ -215,23 +213,6 @@ export function ChatArea() {
           <div className="absolute top-1/3 right-1/4 w-96 h-96 bg-cyan-500 rounded-full mix-blend-multiply filter blur-3xl opacity-10 dark:opacity-5 animate-blob animation-delay-2000"></div>
           <div className="absolute bottom-1/4 left-1/2 w-96 h-96 bg-indigo-500 rounded-full mix-blend-multiply filter blur-3xl opacity-10 dark:opacity-5 animate-blob animation-delay-4000"></div>
         </div>
-      </div>
-
-      {/* MOBILE HEADER */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-card/80 backdrop-blur-xl border-b border-border p-4 flex items-center justify-between">
-        <button
-          onClick={toggleSidebar}
-          className="p-2 rounded-lg bg-muted hover:bg-muted/70 transition-colors"
-        >
-          <Menu className="w-5 h-5" />
-        </button>
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-linear-to-r from-blue-600 to-cyan-500 flex items-center justify-center">
-            <Sparkles className="w-4 h-4 text-white" />
-          </div>
-          <span className="font-bold">AgentTube</span>
-        </div>
-        <div className="w-8" /> {/* Spacer for alignment */}
       </div>
 
       {/* LEFT SIDEBAR */}
@@ -317,22 +298,7 @@ export function ChatArea() {
       )}
 
       {/* MAIN CONTENT AREA */}
-      <div className="flex-1 flex flex-col relative pt-16 lg:pt-0">
-        {/* Desktop Header */}
-        <div className="hidden lg:flex border-b border-border p-4 items-center justify-between bg-card/50 backdrop-blur-xl">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-linear-to-r from-blue-600 to-cyan-500 flex items-center justify-center">
-              <Sparkles className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold">AgentTube AI</h1>
-              <p className="text-xs text-muted-foreground">
-                AI-Powered Learning Assistant
-              </p>
-            </div>
-          </div>
-        </div>
-
+      <div className="flex-1 flex flex-col relative">
         {/* Messages */}
         <div className="flex-1 overflow-y-auto px-4 md:px-6 py-6">
           <div className="max-w-4xl mx-auto space-y-8">

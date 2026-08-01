@@ -4,19 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/useAuth";
 import { recordAction } from "@/lib/gamification";
+import { apiFetch, API_BASE, documentFileUrl } from "@/lib/api";
 import {
   ArrowLeft,
   Award,
-  Bell,
   BookOpen,
   CheckCircle2,
   ChevronRight,
@@ -24,18 +18,17 @@ import {
   GraduationCap,
   LayoutDashboard,
   Loader2,
-  LogOut,
-  Settings,
   Sparkles,
-  User,
   XCircle,
   Zap,
+  BrainCircuit,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { DashboardShell } from "@/components/layout/dashboard-shell";
 
 export default function DocumentViewPage() {
   const { id } = useParams();
@@ -75,19 +68,13 @@ export default function DocumentViewPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
 
-  const [flippedFlashcards, setFlippedFlashcards] = useState<Set<number>>(
-    new Set(),
-  );
-
+  const [flippedFlashcards, setFlippedFlashcards] = useState<Set<number>>(new Set());
   const [selectedQuiz, setSelectedQuiz] = useState<{
     [key: number]: { selected: number; correct: boolean };
   }>({});
   const [quizAttempt, setQuizAttempt] = useState<QuizAttempt | null>(null);
   const [savingAttempt, setSavingAttempt] = useState(false);
-  const [xpToast, setXpToast] = useState<{
-    message: string;
-    xp: number;
-  } | null>(null);
+  const [xpToast, setXpToast] = useState<{ message: string; xp: number } | null>(null);
   const [flippedCount, setFlippedCount] = useState(0);
 
   useEffect(() => {
@@ -99,36 +86,25 @@ export default function DocumentViewPage() {
 
   useEffect(() => {
     const fetchDocumentAndAttempt = async () => {
-      if (!user || authIsLoading || !id) {
-        return;
-      }
+      if (!user || authIsLoading || !id) return;
 
       try {
         setLoading(true);
-        const res = await fetch(
-          `http://localhost:5000/api/content/documents/${id}`,
-          {
-            headers: { Authorization: `Bearer ${user!.token}` },
-          },
-        );
+        const res = await fetch(`${API_BASE}/content/documents/${id}`, {
+          headers: { Authorization: `Bearer ${user!.token}` },
+        });
 
         const data = await res.json();
 
         if (res.ok) {
           setDoc(data.data);
 
-          if (data.data.type === "document" && data.data.quizAttempt) {
+          if (data.data.quizAttempt) {
             setQuizAttempt(data.data.quizAttempt);
-            const restoredQuiz: Record<
-              number,
-              { selected: number; correct: boolean }
-            > = {};
+            const restoredQuiz: Record<number, { selected: number; correct: boolean }> = {};
             data.data.quizAttempt.answers.forEach(
               (ans: { selected: number; correct: boolean }, index: number) => {
-                restoredQuiz[index] = {
-                  selected: ans.selected,
-                  correct: ans.correct,
-                };
+                restoredQuiz[index] = { selected: ans.selected, correct: ans.correct };
               },
             );
             setSelectedQuiz(restoredQuiz);
@@ -149,28 +125,19 @@ export default function DocumentViewPage() {
   const handleFlashcardFlip = async (index: number) => {
     setFlippedFlashcards((prev) => {
       const newSet = new Set(prev);
-      if (newSet.has(index)) {
-        newSet.delete(index);
-      } else {
-        newSet.add(index);
-      }
+      if (newSet.has(index)) newSet.delete(index);
+      else newSet.add(index);
       return newSet;
     });
-    // Award XP for reviewing a flashcard (once per session)
     if (!flippedFlashcards.has(index)) {
       const newCount = flippedCount + 1;
       setFlippedCount(newCount);
       if (newCount % 5 === 0) {
         try {
-          const xpResult = await recordAction(
-            user!.token,
-            "FLASHCARD_REVIEWED",
-          );
-          if (xpResult) {
-            setXpToast({ message: "Flashcards reviewed!", xp: 5 });
-          }
-        } catch (xpErr) {
-          console.error("Flashcard XP error:", xpErr);
+          await recordAction(user!.token, "FLASHCARD_REVIEWED");
+          setXpToast({ message: "Flashcards reviewed!", xp: 5 });
+        } catch {
+          // ignore XP errors
         }
       }
     }
@@ -185,16 +152,12 @@ export default function DocumentViewPage() {
 
     const newSelected = {
       ...selectedQuiz,
-      [quizIndex]: {
-        selected: optionIndex,
-        correct: isCorrect,
-      },
+      [quizIndex]: { selected: optionIndex, correct: isCorrect },
     };
 
     setSelectedQuiz(newSelected);
 
-    const answeredCount = Object.keys(newSelected).length;
-    if (answeredCount === doc!.quizzes.length) {
+    if (Object.keys(newSelected).length === doc!.quizzes.length) {
       saveQuizAttempt(newSelected);
     }
   };
@@ -217,29 +180,22 @@ export default function DocumentViewPage() {
         })),
       };
 
-      const res = await fetch(
-        `http://localhost:5000/api/content/documents/${id}/quiz-attempt`,
+      const data = await apiFetch<{ success: boolean; data: QuizAttempt }>(
+        `/content/documents/${id}/quiz-attempt`,
         {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${user!.token}`,
-          },
+          token: user!.token,
           body: JSON.stringify(payload),
         },
       );
 
-      const data = await res.json();
       if (data.success) {
         setQuizAttempt(data.data);
-        // Award XP for quiz completion
         try {
-          const xpResult = await recordAction(user!.token, "QUIZ_COMPLETED");
-          if (xpResult) {
-            setXpToast({ message: "Quiz completed!", xp: 30 });
-          }
-        } catch (xpErr) {
-          console.error("Quiz XP award error:", xpErr);
+          await recordAction(user!.token, "QUIZ_COMPLETED");
+          setXpToast({ message: "Quiz completed!", xp: 30 });
+        } catch {
+          // ignore XP errors
         }
       }
     } catch (error) {
@@ -269,23 +225,8 @@ export default function DocumentViewPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background">
-        {/* Skeleton Header */}
-        <header className="border-b border-border/30 bg-background/80 backdrop-blur-xl sticky top-0 z-20">
-          <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Skeleton className="w-9 h-9 rounded-xl" />
-              <Skeleton className="w-28 h-5 rounded-lg" />
-            </div>
-            <div className="flex items-center gap-4">
-              <Skeleton className="w-9 h-9 rounded-xl" />
-              <Skeleton className="w-20 h-9 rounded-xl" />
-            </div>
-          </div>
-        </header>
-
+      <DashboardShell>
         <div className="max-w-7xl mx-auto px-6 py-8 space-y-8">
-          {/* Back + Title Skeletons */}
           <div className="flex items-center gap-4">
             <Skeleton className="w-10 h-10 rounded-xl" />
             <div className="space-y-2">
@@ -293,21 +234,17 @@ export default function DocumentViewPage() {
               <Skeleton className="w-32 h-4 rounded-lg" />
             </div>
           </div>
-
-          {/* Tabs Skeleton */}
           <div className="flex gap-2">
             <Skeleton className="h-10 w-24 rounded-xl" />
             <Skeleton className="h-10 w-28 rounded-xl" />
             <Skeleton className="h-10 w-20 rounded-xl" />
           </div>
-
-          {/* Content Skeletons */}
           <div className="grid lg:grid-cols-2 gap-6">
-            <Skeleton className="h-125 lg:h-187.5 rounded-2xl" />
-            <Skeleton className="h-125 lg:h-187.5 rounded-2xl" />
+            <Skeleton className="h-[500px] lg:h-[700px] rounded-2xl" />
+            <Skeleton className="h-[500px] lg:h-[700px] rounded-2xl" />
           </div>
         </div>
-      </div>
+      </DashboardShell>
     );
   }
 
@@ -318,34 +255,32 @@ export default function DocumentViewPage() {
 
   if (errorMsg) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-6">
-        <div className="w-16 h-16 rounded-2xl bg-destructive/10 flex items-center justify-center">
-          <XCircle className="h-8 w-8 text-destructive" />
+      <DashboardShell>
+        <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-6">
+          <div className="w-16 h-16 rounded-2xl bg-destructive/10 flex items-center justify-center">
+            <XCircle className="h-8 w-8 text-destructive" />
+          </div>
+          <div className="text-center space-y-2">
+            <p className="text-lg font-bold text-foreground">Failed to load document</p>
+            <p className="text-sm text-muted-foreground">{errorMsg}</p>
+          </div>
+          <Link href="/documents">
+            <Button variant="outline" className="rounded-xl gap-2">
+              <ArrowLeft className="h-4 w-4" />
+              Back to Documents
+            </Button>
+          </Link>
         </div>
-        <div className="text-center space-y-2">
-          <p className="text-lg font-bold text-foreground">
-            Failed to load document
-          </p>
-          <p className="text-sm text-muted-foreground">{errorMsg}</p>
-        </div>
-        <Link href="/documents">
-          <Button variant="outline" className="rounded-xl gap-2">
-            <ArrowLeft className="h-4 w-4" />
-            Back to Documents
-          </Button>
-        </Link>
-      </div>
+      </DashboardShell>
     );
   }
 
   if (!doc) return null;
 
-  const createdAt = doc.createdAt
-    ? new Date(doc.createdAt).toLocaleDateString()
-    : "";
+  const createdAt = doc.createdAt ? new Date(doc.createdAt).toLocaleDateString() : "";
 
   return (
-    <div className="min-h-screen bg-background">
+    <DashboardShell>
       {/* XP Toast Notification */}
       <AnimatePresence>
         {xpToast && (
@@ -363,67 +298,8 @@ export default function DocumentViewPage() {
           </motion.div>
         )}
       </AnimatePresence>
-      {/* Header */}
-      <header className="border-b border-border/30 bg-background/80 backdrop-blur-xl sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl gradient-brand flex items-center justify-center shadow-lg shadow-blue-500/20">
-              <GraduationCap className="h-5 w-5 text-white" />
-            </div>
-            <h1 className="text-xl font-extrabold gradient-text">AgentTube</h1>
-          </div>
 
-          <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" className="rounded-xl">
-              <Bell className="h-5 w-5 text-muted-foreground" />
-            </Button>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  className="rounded-xl flex items-center gap-2"
-                >
-                  <div className="w-8 h-8 rounded-lg gradient-brand flex items-center justify-center">
-                    <span className="text-white font-bold text-sm">
-                      {user?.name?.charAt(0) || "U"}
-                    </span>
-                  </div>
-                  <span className="hidden md:block text-sm font-medium text-foreground">
-                    {user?.name || "User"}
-                  </span>
-                </Button>
-              </DropdownMenuTrigger>
-
-              <DropdownMenuContent
-                align="end"
-                className="w-48 glass border-border/30"
-              >
-                <DropdownMenuItem
-                  onSelect={() => router.push("/profile")}
-                  className="rounded-lg"
-                >
-                  <User className="mr-2 h-4 w-4" />
-                  Profile
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onSelect={() => router.push("/settings")}
-                  className="rounded-lg"
-                >
-                  <Settings className="mr-2 h-4 w-4" />
-                  Settings
-                </DropdownMenuItem>
-                <DropdownMenuItem className="rounded-lg text-destructive">
-                  <LogOut className="mr-2 h-4 w-4" />
-                  Logout
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-      </header>
-
-      <div className="max-w-7xl mx-auto px-6 py-8 space-y-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
         {/* Back + Title + Metadata */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -438,9 +314,7 @@ export default function DocumentViewPage() {
           </Link>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-3 flex-wrap">
-              <h1 className="text-2xl font-bold text-foreground truncate">
-                {doc.filename}
-              </h1>
+              <h1 className="text-2xl font-bold text-foreground truncate">{doc.filename}</h1>
               <Badge
                 variant="outline"
                 className="rounded-full text-xs font-semibold px-3 py-1 border-primary/20 text-primary bg-primary/5"
@@ -460,45 +334,30 @@ export default function DocumentViewPage() {
         </motion.div>
 
         <Tabs defaultValue="summary" className="space-y-6">
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.1 }}
-          >
-            <TabsList className="bg-muted/50 border border-border/30 rounded-xl p-1 h-11">
-              <TabsTrigger
-                value="summary"
-                className="rounded-lg gap-2 data-[state=active]:shadow-sm"
-              >
-                <FileText className="h-4 w-4" />
-                Summary
-              </TabsTrigger>
-              <TabsTrigger
-                value="flashcards"
-                className="rounded-lg gap-2 data-[state=active]:shadow-sm"
-              >
-                <BookOpen className="h-4 w-4" />
-                Flashcards
-                {doc.flashcards?.length > 0 && (
-                  <span className="ml-1 text-xs bg-muted-foreground/10 px-1.5 py-0.5 rounded-full">
-                    {doc.flashcards.length}
-                  </span>
-                )}
-              </TabsTrigger>
-              <TabsTrigger
-                value="quiz"
-                className="rounded-lg gap-2 data-[state=active]:shadow-sm"
-              >
-                <LayoutDashboard className="h-4 w-4" />
-                Quiz
-                {doc.quizzes?.length > 0 && (
-                  <span className="ml-1 text-xs bg-muted-foreground/10 px-1.5 py-0.5 rounded-full">
-                    {doc.quizzes.length}
-                  </span>
-                )}
-              </TabsTrigger>
-            </TabsList>
-          </motion.div>
+          <TabsList className="bg-muted/50 border border-border/30 rounded-xl p-1 h-11">
+            <TabsTrigger value="summary" className="rounded-lg gap-2 data-[state=active]:shadow-sm">
+              <FileText className="h-4 w-4" />
+              Summary
+            </TabsTrigger>
+            <TabsTrigger value="flashcards" className="rounded-lg gap-2 data-[state=active]:shadow-sm">
+              <BookOpen className="h-4 w-4" />
+              Flashcards
+              {doc.flashcards?.length > 0 && (
+                <span className="ml-1 text-xs bg-muted-foreground/10 px-1.5 py-0.5 rounded-full">
+                  {doc.flashcards.length}
+                </span>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="quiz" className="rounded-lg gap-2 data-[state=active]:shadow-sm">
+              <LayoutDashboard className="h-4 w-4" />
+              Quiz
+              {doc.quizzes?.length > 0 && (
+                <span className="ml-1 text-xs bg-muted-foreground/10 px-1.5 py-0.5 rounded-full">
+                  {doc.quizzes.length}
+                </span>
+              )}
+            </TabsTrigger>
+          </TabsList>
 
           {/* ==================== SUMMARY TAB ==================== */}
           <TabsContent value="summary">
@@ -519,7 +378,7 @@ export default function DocumentViewPage() {
                 </CardHeader>
                 <CardContent className="p-0">
                   <iframe
-                    src={`http://localhost:5000/api/content/documents/${id}/file?token=${user?.token}#toolbar=0`}
+                    src={documentFileUrl(id as string, user?.token)}
                     className="w-full h-[500px] lg:h-[750px]"
                     title="PDF"
                   />
@@ -568,7 +427,6 @@ export default function DocumentViewPage() {
               transition={{ duration: 0.4 }}
               className="space-y-6"
             >
-              {/* Flashcard Progress Header */}
               {doc.flashcards?.length > 0 && (
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
@@ -576,12 +434,9 @@ export default function DocumentViewPage() {
                       <BookOpen className="h-4 w-4 text-purple-600 dark:text-purple-400" />
                     </div>
                     <div>
-                      <p className="text-sm font-bold text-foreground">
-                        Flashcards Review
-                      </p>
+                      <p className="text-sm font-bold text-foreground">Flashcards Review</p>
                       <p className="text-xs text-muted-foreground">
-                        {flippedCount} / {doc.flashcards.length} reviewed this
-                        session
+                        {flippedCount} / {doc.flashcards.length} reviewed this session
                       </p>
                     </div>
                   </div>
@@ -589,22 +444,18 @@ export default function DocumentViewPage() {
                     <div className="h-2 w-28 rounded-full bg-muted/60 overflow-hidden">
                       <motion.div
                         initial={{ width: 0 }}
-                        animate={{
-                          width: `${(flippedCount / doc.flashcards.length) * 100}%`,
-                        }}
+                        animate={{ width: `${(flippedCount / doc.flashcards.length) * 100}%` }}
                         transition={{ duration: 0.5, ease: "easeOut" }}
                         className="h-full rounded-full bg-gradient-to-r from-purple-500 to-pink-400"
                       />
                     </div>
                     <span className="text-xs font-bold text-muted-foreground min-w-[3rem] text-right">
-                      {Math.round((flippedCount / doc.flashcards.length) * 100)}
-                      %
+                      {Math.round((flippedCount / doc.flashcards.length) * 100)}%
                     </span>
                   </div>
                 </div>
               )}
 
-              {/* Flashcard Grid */}
               {doc.flashcards?.length > 0 ? (
                 <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
                   {doc.flashcards.map((card, i) => {
@@ -624,17 +475,12 @@ export default function DocumentViewPage() {
                               : "hover:shadow-lg hover:-translate-y-1"
                           }`}
                         >
-                          {/* Accent bar */}
                           <div
                             className={`h-1.5 w-full bg-gradient-to-r ${
-                              flipped
-                                ? "from-purple-500 to-pink-400"
-                                : "from-blue-500 to-cyan-400"
+                              flipped ? "from-purple-500 to-pink-400" : "from-blue-500 to-cyan-400"
                             }`}
                           />
-
                           <CardContent className="p-5 space-y-4">
-                            {/* Tag */}
                             <div className="flex items-center justify-between">
                               <span className="text-[10px] uppercase tracking-widest font-bold text-muted-foreground/60">
                                 {flipped ? "Definition" : "Concept"}
@@ -654,22 +500,17 @@ export default function DocumentViewPage() {
                               </div>
                             </div>
 
-                            {/* Front */}
                             <p className="font-semibold text-base text-foreground leading-relaxed">
                               {card.front}
                             </p>
 
-                            {/* Back (revealed) */}
                             <AnimatePresence>
                               {flipped && (
                                 <motion.div
                                   initial={{ opacity: 0, height: 0 }}
                                   animate={{ opacity: 1, height: "auto" }}
                                   exit={{ opacity: 0, height: 0 }}
-                                  transition={{
-                                    duration: 0.25,
-                                    ease: "easeInOut",
-                                  }}
+                                  transition={{ duration: 0.25, ease: "easeInOut" }}
                                   className="overflow-hidden"
                                 >
                                   <div className="pt-3 border-t border-border/20">
@@ -681,7 +522,6 @@ export default function DocumentViewPage() {
                               )}
                             </AnimatePresence>
 
-                            {/* Flip hint */}
                             <p className="text-[10px] text-muted-foreground/40 text-center pt-1">
                               {flipped ? "Click to hide" : "Click to reveal"}
                             </p>
@@ -697,9 +537,7 @@ export default function DocumentViewPage() {
                     <div className="w-14 h-14 rounded-xl bg-muted/50 flex items-center justify-center mb-4">
                       <BookOpen className="h-7 w-7 text-muted-foreground/50" />
                     </div>
-                    <p className="text-muted-foreground font-medium">
-                      No flashcards yet
-                    </p>
+                    <p className="text-muted-foreground font-medium">No flashcards yet</p>
                     <p className="text-muted-foreground/60 text-xs mt-1">
                       Flashcards will be generated after processing
                     </p>
@@ -717,7 +555,6 @@ export default function DocumentViewPage() {
               transition={{ duration: 0.4 }}
               className="space-y-6"
             >
-              {/* Quiz Attempt Banner */}
               {quizAttempt && (
                 <motion.div
                   initial={{ opacity: 0, scale: 0.95 }}
@@ -730,20 +567,15 @@ export default function DocumentViewPage() {
                         <CheckCircle2 className="h-6 w-6 text-green-600 dark:text-green-400" />
                       </div>
                       <div>
-                        <p className="font-bold text-foreground text-lg">
-                          Quiz Completed
-                        </p>
+                        <p className="font-bold text-foreground text-lg">Quiz Completed</p>
                         <p className="text-sm text-muted-foreground">
                           Completed on{" "}
-                          {new Date(quizAttempt.completedAt).toLocaleDateString(
-                            "en-US",
-                            {
-                              weekday: "short",
-                              month: "short",
-                              day: "numeric",
-                              year: "numeric",
-                            },
-                          )}
+                          {new Date(quizAttempt.completedAt).toLocaleDateString("en-US", {
+                            weekday: "short",
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                          })}
                         </p>
                       </div>
                     </div>
@@ -757,19 +589,14 @@ export default function DocumentViewPage() {
                 </motion.div>
               )}
 
-              {/* Score Display */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/30 flex items-center justify-center">
-                    <LayoutDashboard className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                    <BrainCircuit className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                   </div>
                   <div>
-                    <p className="text-sm font-bold text-foreground">
-                      Quiz Questions
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Answer all to complete
-                    </p>
+                    <p className="text-sm font-bold text-foreground">Quiz Questions</p>
+                    <p className="text-xs text-muted-foreground">Answer all to complete</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/5 border border-primary/20">
@@ -777,13 +604,10 @@ export default function DocumentViewPage() {
                   <span className="text-sm font-bold text-primary">
                     {calculateScore()} / {doc.quizzes?.length || 0}
                   </span>
-                  {savingAttempt && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground ml-1" />
-                  )}
+                  {savingAttempt && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground ml-1" />}
                 </div>
               </div>
 
-              {/* Quiz Cards */}
               {doc.quizzes?.length > 0 ? (
                 <div className="space-y-5">
                   {doc.quizzes.map((quiz, i) => {
@@ -807,7 +631,6 @@ export default function DocumentViewPage() {
                               : "hover:shadow-md"
                           }`}
                         >
-                          {/* Accent top bar */}
                           <div
                             className={`h-1 w-full ${
                               answered
@@ -817,9 +640,7 @@ export default function DocumentViewPage() {
                                 : "bg-gradient-to-r from-blue-400 to-cyan-400"
                             }`}
                           />
-
                           <CardContent className="p-5 space-y-4">
-                            {/* Question Header */}
                             <div className="flex items-start gap-3">
                               <div
                                 className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 ${
@@ -837,7 +658,6 @@ export default function DocumentViewPage() {
                               </p>
                             </div>
 
-                            {/* Options */}
                             <div className="space-y-2 pl-11">
                               {quiz.options.map((option, index) => {
                                 const isSelected = answer?.selected === index;
@@ -866,17 +686,14 @@ export default function DocumentViewPage() {
                                       </div>
                                     );
                                   } else {
-                                    optionStyle =
-                                      "border-border/20 bg-muted/20 opacity-60";
+                                    optionStyle = "border-border/20 bg-muted/20 opacity-60";
                                   }
                                 }
 
                                 return (
                                   <div
                                     key={index}
-                                    onClick={() =>
-                                      !disabled && handleQuizSelect(i, index)
-                                    }
+                                    onClick={() => !disabled && handleQuizSelect(i, index)}
                                     className={`flex items-center gap-3 p-3 rounded-xl border transition-all duration-200 cursor-pointer ${optionStyle} ${!disabled ? "active:scale-[0.99]" : "cursor-not-allowed"}`}
                                   >
                                     <div
@@ -918,9 +735,7 @@ export default function DocumentViewPage() {
                     <div className="w-14 h-14 rounded-xl bg-muted/50 flex items-center justify-center mb-4">
                       <LayoutDashboard className="h-7 w-7 text-muted-foreground/50" />
                     </div>
-                    <p className="text-muted-foreground font-medium">
-                      No quiz questions yet
-                    </p>
+                    <p className="text-muted-foreground font-medium">No quiz questions yet</p>
                     <p className="text-muted-foreground/60 text-xs mt-1">
                       Quiz will be generated after processing
                     </p>
@@ -931,6 +746,6 @@ export default function DocumentViewPage() {
           </TabsContent>
         </Tabs>
       </div>
-    </div>
+    </DashboardShell>
   );
 }

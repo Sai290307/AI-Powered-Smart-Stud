@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import { Inter, Calistoga } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/hooks/useAuth";
 import { ThemeProvider } from "next-themes";
@@ -7,10 +7,14 @@ import { ThemeProvider } from "next-themes";
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "AgentTube - AI-Powered Learning Platform",
+  title: {
+    default: "AgentTube - AI-Powered Learning Platform",
+    template: "%s | AgentTube",
+  },
   description:
     "Transform your study materials into smart learning resources with AI-generated quizzes, summaries, concept cards, and flashcards that help you learn faster.",
   keywords: [
@@ -24,9 +28,25 @@ export const metadata: Metadata = {
   openGraph: {
     title: "AgentTube - AI-Powered Learning Platform",
     description:
-      "Transform your study materials into smart learning resources with AI.",
+      "Upload notes, PDFs or presentations and instantly get AI-powered quizzes, summaries and flashcards.",
     type: "website",
+    siteName: "AgentTube",
   },
+  twitter: {
+    card: "summary_large_image",
+    title: "AgentTube - AI-Powered Learning Platform",
+    description:
+      "Turn your study materials into smart learning resources with AI.",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f7fb" },
+    { media: "(prefers-color-scheme: dark)", color: "#10131c" },
+  ],
 };
 
 export default function RootLayout({
@@ -41,6 +61,7 @@ export default function RootLayout({
           attribute="class"
           defaultTheme="system"
           enableSystem
+          disableTransitionOnChange
           storageKey="agenttube-theme"
         >
           <AuthProvider>{children}</AuthProvider>

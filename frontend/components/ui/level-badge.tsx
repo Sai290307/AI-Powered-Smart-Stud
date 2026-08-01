@@ -18,7 +18,6 @@ interface LevelBadgeProps {
 
 export function LevelBadge({
   level,
-  xp,
   xpProgress,
   className,
   compact,

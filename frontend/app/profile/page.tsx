@@ -8,9 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
   Sparkles,
-  ArrowLeft,
   User,
-  Mail,
   Bell,
   Shield,
   CreditCard,
@@ -20,15 +18,15 @@ import {
   MessageSquare,
   Zap,
   Loader2,
-  GraduationCap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { useRouter } from "next/navigation";
 import { getGamificationStats, GamificationData } from "@/lib/gamification";
 import { LevelBadge, StreakDisplay } from "@/components/ui/level-badge";
 import { AchievementsPanel } from "@/components/ui/achievements-panel";
+import { DashboardShell } from "@/components/layout/dashboard-shell";
+import { API_BASE } from "@/lib/api";
 
 const tabs = [
   { id: "profile", label: "Profile", icon: User },
@@ -43,19 +41,19 @@ const Profile = () => {
   const [activeTab, setActiveTab] = useState("profile");
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
+  const [prevUserId, setPrevUserId] = useState<string | undefined>(user?.id);
+
+  if (prevUserId !== user?.id) {
+    setPrevUserId(user?.id);
+    setName(user?.name || "");
+    setEmail(user?.email || "");
+  }
 
   useEffect(() => {
     if (!authLoading && !user) {
       router.push("/login");
     }
   }, [user, authLoading, router]);
-
-  useEffect(() => {
-    if (user) {
-      setName(user.name || "");
-      setEmail(user.email || "");
-    }
-  }, [user]);
 
   const [docStats, setDocStats] = useState({
     documentsProcessed: 0,
@@ -72,7 +70,7 @@ const Profile = () => {
       if (!user) return;
       try {
         const [docRes, gamificationRes] = await Promise.all([
-          fetch("http://localhost:5000/api/content/documents", {
+          fetch(`${API_BASE}/content/documents`, {
             headers: { Authorization: `Bearer ${user.token}` },
           }),
           getGamificationStats(user.token).catch(() => null),
@@ -81,11 +79,13 @@ const Profile = () => {
           const data = await docRes.json();
           const docs = data.data || [];
           const totalQuizzes = docs.reduce(
-            (sum: number, doc: any) => sum + (doc.quizzes?.length || 0),
+            (sum: number, doc: { quizzes?: { _id: string }[] }) =>
+              sum + (doc.quizzes?.length || 0),
             0,
           );
           const totalFlashcards = docs.reduce(
-            (sum: number, doc: any) => sum + (doc.flashcards?.length || 0),
+            (sum: number, doc: { flashcards?: { _id: string }[] }) =>
+              sum + (doc.flashcards?.length || 0),
             0,
           );
           setDocStats({
@@ -143,29 +143,10 @@ const Profile = () => {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="border-b border-border/30 bg-background/80 backdrop-blur-sm sticky top-0 z-10">
-        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center gap-4">
-          <Link
-            href="/dashboard"
-            className="p-2 rounded-xl hover:bg-accent/10 transition-colors"
-          >
-            <ArrowLeft className="w-5 h-5 text-foreground" />
-          </Link>
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl gradient-brand flex items-center justify-center shadow-lg shadow-blue-500/20">
-              <GraduationCap className="w-5 h-5 text-white" />
-            </div>
-            <span className="text-xl font-extrabold gradient-text">
-              Settings
-            </span>
-          </div>
-        </div>
-      </header>
-
-      <div className="max-w-5xl mx-auto px-4 py-8">
-        <div className="grid lg:grid-cols-[240px_1fr] gap-8">
+    <DashboardShell>
+      <main className="bg-aurora min-h-full">
+        <div className="max-w-5xl mx-auto px-4 py-8">
+          <div className="grid lg:grid-cols-[240px_1fr] gap-8">
           {/* Sidebar Navigation */}
           <nav className="space-y-1">
             {tabs.map((tab) => (
@@ -502,7 +483,8 @@ const Profile = () => {
           </div>
         </div>
       </div>
-    </div>
+      </main>
+    </DashboardShell>
   );
 };
 

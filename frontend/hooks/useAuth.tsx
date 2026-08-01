@@ -10,9 +10,18 @@ interface User {
   token: string;
 }
 
+interface LoginUserData {
+  token: string;
+  id?: string;
+  _id?: string;
+  name?: string;
+  email?: string;
+  user?: { id?: string; _id?: string; name?: string; email?: string };
+}
+
 interface AuthContextType {
   user: User | null;
-  login: (userData: any) => void;
+  login: (userData: LoginUserData) => void;
   logout: () => void;
   isLoading: boolean;
   isError: boolean;
@@ -55,7 +64,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     initializeAuth();
   }, []);
 
-  const login = (userData: any) => {
+  const login = (userData: LoginUserData) => {
     try {
       // Validate required fields
       if (!userData || !userData.token) {
@@ -63,7 +72,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
 
       const userToStore: User = {
-        id: userData.user?.id || userData.user?._id || userData.id || userData._id,
+        id: userData.user?.id || userData.user?._id || userData.id || userData._id || "",
         name: userData.user?.name || userData.name || "",
         email: userData.user?.email || userData.email || "",
         token: userData.token

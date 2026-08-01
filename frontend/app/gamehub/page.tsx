@@ -7,23 +7,18 @@ import {
   Flame,
   Zap,
   Award,
-  Trophy,
   Star,
   TrendingUp,
   Target,
   BookOpen,
   Clock,
   Crown,
-  Sparkles,
-  ArrowLeft,
   Gift,
   CheckCircle,
-  GraduationCap,
   FileText,
   BrainCircuit,
   Loader2,
   Lock,
-  Unlock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -34,9 +29,9 @@ import {
   dailyCheckIn,
   GamificationData,
 } from "@/lib/gamification";
-import { LevelBadge, StreakDisplay } from "@/components/ui/level-badge";
+import { LevelBadge } from "@/components/ui/level-badge";
 import { AchievementsPanel } from "@/components/ui/achievements-panel";
-import Link from "next/link";
+import { DashboardShell } from "@/components/layout/dashboard-shell";
 
 export default function GameHubPage() {
   const { user, isLoading: authLoading } = useAuth();
@@ -111,34 +106,7 @@ export default function GameHubPage() {
           : 30;
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="border-b border-border/30 bg-background/80 backdrop-blur-xl sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center gap-3">
-              <Link
-                href="/dashboard"
-                className="p-2 rounded-xl hover:bg-accent/10"
-              >
-                <ArrowLeft className="h-5 w-5 text-foreground" />
-              </Link>
-              <div className="w-8 h-8 rounded-lg gradient-brand flex items-center justify-center shadow-sm">
-                <GraduationCap className="h-4 w-4 text-white" />
-              </div>
-              <div>
-                <span className="font-bold text-lg gradient-text">
-                  AgentTube
-                </span>
-                <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-bold">
-                  Game Hub
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </header>
-
+    <DashboardShell>
       {/* Check-in animation toast */}
       <AnimatePresence>
         {showCheckInAnimation && (
@@ -158,7 +126,8 @@ export default function GameHubPage() {
         )}
       </AnimatePresence>
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+      <main className="bg-aurora min-h-full">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
         {/* Hero Section - Level & XP */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -628,7 +597,8 @@ export default function GameHubPage() {
             </motion.div>
           </div>
         </div>
+        </div>
       </main>
-    </div>
+    </DashboardShell>
   );
 }

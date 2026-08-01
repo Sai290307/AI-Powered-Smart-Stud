@@ -12,11 +12,11 @@ import {
   Loader2,
   X,
   AlertCircle,
-  Zap,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { recordAction } from "@/lib/gamification";
+import { API_BASE } from "@/lib/api";
 
 export function UploadZone() {
   const [input, setInput] = useState("");
@@ -57,7 +57,7 @@ export function UploadZone() {
         formData.append("videoUrl", input);
       }
 
-      const response = await fetch("http://localhost:5000/api/upload", {
+      const response = await fetch(`${API_BASE}/upload`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${user?.token}`,

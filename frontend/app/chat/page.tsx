@@ -1,12 +1,15 @@
 "use client";
 
 import { ChatArea } from "@/components/ui/ChatArea";
+import { DashboardShell } from "@/components/layout/dashboard-shell";
 
 const Chat = () => {
   return (
-    <div className="flex h-screen w-full bg-background">
-      <ChatArea />
-    </div>
+    <DashboardShell className="h-full overflow-hidden">
+      <main className="h-full bg-aurora">
+        <ChatArea />
+      </main>
+    </DashboardShell>
   );
 };
 
