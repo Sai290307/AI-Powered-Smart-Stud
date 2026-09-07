@@ -15,9 +15,11 @@ import {
   Trophy,
   Target,
   TrendingUp,
-  Loader2,
   FileText,
   BookOpen,
+  ArrowRight,
+  Lightbulb,
+  Sparkles,
 } from "lucide-react";
 import {
   BarChart,
@@ -35,8 +37,12 @@ import { useAuth } from "@/hooks/useAuth";
 import { useRouter } from "next/navigation";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { API_BASE } from "@/lib/api";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
-const COLORS = ["#3b82f6", "#06b6d4", "#8b5cf6", "#ec4899"];
+const PRIMARY = "oklch(0.59 0.18 270)";
+const GRID = "oklch(0.905 0.008 275)";
+const MUTED = "oklch(0.48 0.012 275)";
 
 interface Document {
   _id: string;
@@ -53,6 +59,7 @@ interface QuizAttempt {
   score: number;
   totalQuestions: number;
   completedAt: string;
+  answers?: Array<{ quiz: string; selected: number; correct: boolean }>;
 }
 
 export default function ProgressPage() {
@@ -112,9 +119,16 @@ export default function ProgressPage() {
 
   if (authLoading || isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <Loader2 className="h-10 w-10 animate-spin text-primary" />
-      </div>
+      <DashboardShell>
+        <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-44 rounded-2xl" />
+            ))}
+          </div>
+          <Skeleton className="h-[350px] rounded-2xl" />
+        </div>
+      </DashboardShell>
     );
   }
 
@@ -140,6 +154,35 @@ export default function ProgressPage() {
         )
       : 0;
   const studyTime = Math.round(totalQuizzes * 2 + totalFlashcards * 1.5);
+
+  // Weakness by document — what to study next
+  const documentWeakness = documents
+    .map((doc) => {
+      const docAttempts = quizAttempts.filter(
+        (a) => a.answers && a.answers.length > 0,
+      );
+      const related = docAttempts.filter((a) =>
+        (doc.quizzes as unknown as Array<{ _id: string }>)?.some(
+          (q) => a.answers?.some((ans) => ans.quiz === q._id),
+        ),
+      );
+      const misses = related.reduce(
+        (sum, a) => sum + (a.answers?.filter((x) => !x.correct).length || 0),
+        0,
+      );
+      const totalAnswered = related.reduce(
+        (sum, a) => sum + (a.answers?.length || 0),
+        0,
+      );
+      return {
+        doc,
+        missCount: misses,
+        accuracy: totalAnswered > 0 ? Math.round((1 - misses / totalAnswered) * 100) : null,
+      };
+    })
+    .filter((d) => d.accuracy !== null)
+    .sort((a, b) => a.accuracy! - b.accuracy!)
+    .slice(0, 3);
 
   // Build weekly chart data
   const weekDays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -188,8 +231,8 @@ export default function ProgressPage() {
     sub: doc.filename,
     time: new Date(doc.createdAt).toLocaleDateString(),
     icon: doc.summary ? Brain : FileText,
-    color: doc.summary ? "text-amber-500" : "text-blue-500",
-    bg: doc.summary ? "bg-amber-50" : "bg-blue-50",
+    color: doc.summary ? "text-warning" : "text-primary",
+    bg: doc.summary ? "bg-warning/10" : "bg-primary/8",
   }));
 
   quizAttempts.slice(0, 3).forEach((attempt) => {
@@ -198,8 +241,8 @@ export default function ProgressPage() {
       sub: `${attempt.score}/${attempt.totalQuestions} correct`,
       time: new Date(attempt.completedAt).toLocaleDateString(),
       icon: TrendingUp,
-      color: "text-green-500",
-      bg: "bg-green-50",
+      color: "text-success",
+      bg: "bg-success/10",
     });
   });
 
@@ -210,85 +253,135 @@ export default function ProgressPage() {
 
   return (
     <DashboardShell>
-      <main className="bg-aurora min-h-full">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="space-y-10 pb-20">
+      <main className="min-h-full bg-background">
+        <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
           <div>
-            <h2 className="text-3xl font-bold text-foreground tracking-tight">
+            <h1 className="text-3xl font-bold tracking-tight text-foreground">
               Your Progress
-            </h2>
+            </h1>
             <p className="text-muted-foreground">
               Tracking your mastery across all subjects
             </p>
           </div>
 
           {/* Hero Stats */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
             {[
               {
                 icon: Brain,
                 label: "Cards Mastered",
                 value: String(totalFlashcards),
                 sub: `From ${documents.length} docs`,
-                color: "text-blue-500",
-                bg: "bg-blue-50",
               },
               {
                 icon: Target,
                 label: "Avg. Accuracy",
                 value: `${avgScore}%`,
                 sub: `From ${totalAttempted} quizzes`,
-                color: "text-teal-500",
-                bg: "bg-teal-50",
               },
               {
                 icon: Clock,
                 label: "Study Time",
                 value: `${studyTime}m`,
                 sub: "Estimated total",
-                color: "text-purple-500",
-                bg: "bg-purple-50",
               },
               {
                 icon: Trophy,
                 label: "Documents",
                 value: String(documents.length),
                 sub: "Total uploaded",
-                color: "text-amber-500",
-                bg: "bg-amber-50",
               },
             ].map((stat, i) => (
-              <Card
-                key={i}
-                className="glass-card rounded-2xl overflow-hidden group"
-              >
+              <Card key={i} className="rounded-2xl border-border bg-card shadow-none group">
                 <CardContent className="p-6">
-                  <div className="flex justify-between items-start mb-4">
-                    <div className={`${stat.bg} ${stat.color} p-3 rounded-2xl`}>
-                      <stat.icon className="h-6 w-6" />
+                  <div className="mb-4 flex items-start justify-between">
+                    <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-primary/8 text-primary">
+                      <stat.icon className="h-5 w-5" />
                     </div>
-                    <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest px-2 py-1 rounded-lg bg-background/50 border border-border/30">
+                    <span className="rounded-lg bg-muted px-2 py-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
                       Live
                     </span>
                   </div>
-                  <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-1">
+                  <p className="mb-1 text-xs font-bold uppercase tracking-widest text-muted-foreground">
                     {stat.label}
                   </p>
-                  <p className="text-3xl font-bold text-foreground group-hover:text-primary transition-colors">
+                  <p className="text-3xl font-bold text-foreground transition-colors group-hover:text-primary">
                     {stat.value}
                   </p>
-                  <p className="text-[10px] font-bold text-muted-foreground mt-2 flex items-center gap-1">
-                    <TrendingUp className="h-3 w-3 text-green-500" /> {stat.sub}
+                  <p className="mt-2 flex items-center gap-1 text-[10px] font-bold text-muted-foreground">
+                    <TrendingUp className="h-3 w-3 text-success" /> {stat.sub}
                   </p>
                 </CardContent>
               </Card>
             ))}
           </div>
 
+          {/* What should I study next */}
+          <Card className="rounded-2xl border-border bg-card shadow-none">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-xl font-bold text-foreground">
+                    <Lightbulb className="h-5 w-5 text-warning" /> What should I study next?
+                  </CardTitle>
+                  <CardDescription>
+                    Recommending the documents with the lowest scores, based on
+                    your quiz results.
+                  </CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {documentWeakness.length > 0 ? (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {documentWeakness.map(({ doc, accuracy }) => (
+                    <button
+                      key={doc._id}
+                      onClick={() => router.push(`/documents/${doc._id}`)}
+                      className="group cursor-pointer rounded-xl border border-border bg-background p-4 text-left transition-colors hover:border-primary/30 hover:bg-secondary"
+                    >
+                      <div className="flex items-center gap-2 text-muted-foreground">
+                        <FileText className="h-4 w-4 text-primary" />
+                        <span className="truncate text-sm font-semibold text-foreground">
+                          {doc.filename}
+                        </span>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between">
+                        <span
+                          className={cn(
+                            "rounded-lg px-2 py-0.5 text-xs font-bold",
+                            accuracy! <= 70
+                              ? "bg-destructive/10 text-destructive"
+                              : accuracy! <= 85
+                                ? "bg-warning/10 text-warning"
+                                : "bg-success/10 text-success",
+                          )}
+                        >
+                          {accuracy}% accuracy
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">
+                          Study now <ArrowRight className="h-3 w-3" />
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex items-center gap-3 rounded-xl border border-success/20 bg-success/10 px-4 py-4 text-sm">
+                  <Sparkles className="h-4 w-4 text-success" />
+                  <p className="text-muted-foreground">
+                    No quiz attempts yet. Take your first quiz to get a
+                    personalized study recommendation.
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Charts */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* Mastery Over Time */}
-            <Card className="glass-card rounded-2xl overflow-hidden">
+            <Card className="rounded-2xl border-border bg-card shadow-none">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
                   <div>
@@ -299,50 +392,45 @@ export default function ProgressPage() {
                       Daily accuracy in quizzes and flashcards
                     </CardDescription>
                   </div>
-                  <div className="bg-primary/10 p-2 rounded-xl">
+                  <div className="rounded-xl bg-primary/8 p-2">
                     <TrendingUp className="h-5 w-5 text-primary" />
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="h-[350px] pt-4">
+              <CardContent className="h-[320px] pt-4">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={chartData}>
                     <CartesianGrid
                       strokeDasharray="3 3"
                       vertical={false}
-                      stroke="#e2e8f0"
+                      stroke={GRID}
                     />
                     <XAxis
                       dataKey="name"
                       axisLine={false}
                       tickLine={false}
-                      tick={{ fontSize: 12, fill: "#64748b", fontWeight: 600 }}
+                      tick={{ fontSize: 12, fill: MUTED, fontWeight: 600 }}
                       dy={10}
                     />
                     <YAxis
                       axisLine={false}
                       tickLine={false}
-                      tick={{ fontSize: 12, fill: "#64748b", fontWeight: 600 }}
+                      tick={{ fontSize: 12, fill: MUTED, fontWeight: 600 }}
                       dx={-10}
                     />
                     <Tooltip
                       contentStyle={{
                         borderRadius: "16px",
-                        border: "none",
+                        border: "1px solid var(--border)",
                         boxShadow: "0 10px 15px -3px rgb(0 0 0 / 0.1)",
                       }}
                     />
                     <Line
                       type="monotone"
                       dataKey="score"
-                      stroke="#3b82f6"
-                      strokeWidth={4}
-                      dot={{
-                        r: 4,
-                        fill: "#3b82f6",
-                        strokeWidth: 2,
-                        stroke: "#fff",
-                      }}
+                      stroke={PRIMARY}
+                      strokeWidth={3}
+                      dot={{ r: 4, fill: PRIMARY, strokeWidth: 2, stroke: "#fff" }}
                       activeDot={{ r: 6, strokeWidth: 0 }}
                     />
                   </LineChart>
@@ -351,7 +439,7 @@ export default function ProgressPage() {
             </Card>
 
             {/* Knowledge Distribution */}
-            <Card className="glass-card rounded-2xl overflow-hidden">
+            <Card className="rounded-2xl border-border bg-card shadow-none">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
                   <div>
@@ -362,12 +450,12 @@ export default function ProgressPage() {
                       Documents processed per subject area
                     </CardDescription>
                   </div>
-                  <div className="bg-teal-50 p-2 rounded-xl">
-                    <Target className="h-5 w-5 text-teal-500" />
+                  <div className="rounded-xl bg-primary/8 p-2">
+                    <Target className="h-5 w-5 text-primary" />
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="h-[350px] pt-4">
+              <CardContent className="h-[320px] pt-4">
                 {subjectData.length > 0 ? (
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={subjectData}>
@@ -375,30 +463,29 @@ export default function ProgressPage() {
                         dataKey="subject"
                         axisLine={false}
                         tickLine={false}
-                        tick={{
-                          fontSize: 12,
-                          fill: "#64748b",
-                          fontWeight: 600,
-                        }}
+                        tick={{ fontSize: 12, fill: MUTED, fontWeight: 600 }}
                       />
                       <Tooltip
-                        cursor={{ fill: "#f8fafc" }}
-                        contentStyle={{ borderRadius: "16px", border: "none" }}
+                        cursor={{ fill: "rgba(0,0,0,0.02)" }}
+                        contentStyle={{
+                          borderRadius: "16px",
+                          border: "1px solid var(--border)",
+                        }}
                       />
-                      <Bar dataKey="count" radius={[8, 8, 0, 0]}>
+                      <Bar dataKey="count" radius={[8, 8, 0, 0]} fill={PRIMARY}>
                         {subjectData.map((_, index) => (
                           <Cell
                             key={`cell-${index}`}
-                            fill={COLORS[index % COLORS.length]}
+                            fill={index === 0 ? PRIMARY : GRID}
                           />
                         ))}
                       </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 ) : (
-                  <div className="h-full flex items-center justify-center text-muted-foreground">
+                  <div className="flex h-full items-center justify-center text-muted-foreground">
                     <div className="text-center">
-                      <BookOpen className="mx-auto h-12 w-12 mb-2 text-muted-foreground/50" />
+                      <BookOpen className="mx-auto mb-2 h-12 w-12 text-muted-foreground/50" />
                       <p className="text-sm">
                         No documents yet. Upload your first document to see your
                         knowledge distribution.
@@ -410,8 +497,8 @@ export default function ProgressPage() {
             </Card>
           </div>
 
-          {/* Recent Activity */}
-          <Card className="glass-card rounded-2xl overflow-hidden">
+          {/* Learning Log */}
+          <Card className="rounded-2xl border-border bg-card shadow-none">
             <CardHeader>
               <CardTitle className="text-2xl font-bold text-foreground">
                 Learning Log
@@ -422,39 +509,37 @@ export default function ProgressPage() {
             </CardHeader>
             <CardContent>
               {recentActivities.length > 0 ? (
-                <div className="space-y-6">
+                <div className="space-y-3">
                   {recentActivities.map((activity, i) => {
                     const Icon = activity.icon;
                     return (
                       <div
                         key={i}
-                        className="flex items-center gap-5 p-4 rounded-2xl hover:bg-accent/10 transition-colors group"
+                        className="group flex items-center gap-4 rounded-2xl border border-border bg-background p-4 transition-colors hover:bg-secondary"
                       >
                         <div
-                          className={`${activity.bg} ${activity.color} p-4 rounded-2xl group-hover:scale-110 transition-transform`}
+                          className={`${activity.bg} ${activity.color} inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl`}
                         >
-                          <Icon className="h-6 w-6" />
+                          <Icon className="h-5 w-5" />
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="font-bold text-foreground group-hover:text-primary transition-colors">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold text-foreground transition-colors group-hover:text-primary">
                             {activity.title}
                           </p>
-                          <p className="text-sm text-muted-foreground font-medium">
+                          <p className="truncate text-sm text-muted-foreground">
                             {activity.sub}
                           </p>
                         </div>
-                        <div className="text-right">
-                          <p className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest">
-                            {activity.time}
-                          </p>
-                        </div>
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">
+                          {activity.time}
+                        </p>
                       </div>
                     );
                   })}
                 </div>
               ) : (
-                <div className="text-center py-10 text-muted-foreground">
-                  <Star className="mx-auto h-12 w-12 mb-2 text-muted-foreground/50" />
+                <div className="py-10 text-center text-muted-foreground">
+                  <Star className="mx-auto mb-2 h-12 w-12 text-muted-foreground/50" />
                   <p>
                     No activity yet. Start learning to see your progress here!
                   </p>
@@ -463,7 +548,6 @@ export default function ProgressPage() {
             </CardContent>
           </Card>
         </div>
-      </div>
       </main>
     </DashboardShell>
   );

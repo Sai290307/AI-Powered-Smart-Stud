@@ -9,18 +9,22 @@ const Document = require("../models/Document");
 const Flashcard = require("../models/Flashcard");
 const Quiz = require("../models/Quiz");
 const ConceptCard = require("../models/ConceptCard");
+const { GROQ_MODEL } = require("../config/ai");
 
 // Initialize LLM client
 const groq = new ChatGroq({
   apiKey: process.env.GROQ_API_KEY || process.env.Groq_API_KEY,
-  model: "llama-3.3-70b-versatile",
+  model: GROQ_MODEL,
   temperature: 0.2,
 });
 
 // Prompt templates - avoid curly braces in JSON examples since LangChain treats them as template variables
 const summaryPrompt = new PromptTemplate({
   template:
-    "Generate a concise summary of the following text (max 500 characters): {text}",
+    "Summarize the following text into concise markdown for studying. Use short sections with ## headings and brief bullet points. Keep it faithful to the source.\n" +
+    "Wherever the source describes a process, sequence, pipeline, algorithm, or decision flow with 3 or more ordered steps, ALSO emit the flow as a fenced code block at the END of the summary (the summary markdown can stay otherwise identical).\n" +
+    "The code fence must use the language tag 'flowchart' and contain exactly ONE JSON object with two keys. Key 'nodes' is an array of node objects, each with: 'id' (short unique string), 'label' (short step text), 'type' (one of: start, step, decision, end). Key 'edges' is an array of edge objects, each with: 'source' (node id), 'target' (node id), and an optional 'label' (short branch label, required for edges leaving a decision node).\n" +
+    "Do not emit a flowchart when the content has no clear ordering or branching. If you emit one, every node must be reachable and the flow must read top-to-bottom.\nText: {text}",
   inputVariables: ["text"],
 });
 

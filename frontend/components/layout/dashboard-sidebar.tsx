@@ -1,174 +1,216 @@
+/* Hallmark · sidebar — quiet Linear-style rail, accent active pill, tokens locked */
 "use client";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
-  FileText,
-  LogOut,
-  BookOpen,
-  Zap,
-  GraduationCap,
+  Library,
+  CalendarClock,
   MessageSquare,
   Trophy,
+  Activity,
+  Settings,
+  GraduationCap,
+  LogOut,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarGroup,
-  SidebarGroupLabel,
-  SidebarGroupContent,
-} from "@/components/ui/sidebar";
 import { useAuth } from "@/hooks/useAuth";
 
-export function DashboardSidebar() {
+const PRIMARY = [
+  { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { name: "My Library", href: "/documents", icon: Library },
+  { name: "Review", href: "/review", icon: CalendarClock },
+  { name: "AI Tutor", href: "/chat", icon: MessageSquare },
+];
+
+const GROWTH = [
+  { name: "Progress", href: "/progress", icon: Activity },
+  { name: "Game Hub", href: "/gamehub", icon: Trophy },
+];
+
+const SECONDARY = [{ name: "Settings", href: "/settings", icon: Settings }];
+
+export function DashboardSidebar({ collapsed }: { collapsed?: boolean }) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
-
-  const navItems = [
-    { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-    { name: "My Library", href: "/documents", icon: FileText },
-    { name: "AI Chat", href: "/chat", icon: MessageSquare },
-    { name: "Progress", href: "/progress", icon: BookOpen },
-    { name: "Game Hub", href: "/gamehub", icon: Trophy },
-  ];
 
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(href + "/");
 
+  const NavRow = ({
+    item,
+    href,
+    icon: Icon,
+  }: {
+    item: string;
+    href: string;
+    icon: typeof LayoutDashboard;
+  }) => {
+    const active = isActive(href);
+    return (
+      <Link
+        key={href}
+        href={href}
+        aria-current={active ? "page" : undefined}
+        aria-label={collapsed ? item : undefined}
+        title={collapsed ? item : undefined}
+        className={cn(
+          "group flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors",
+          collapsed && "justify-center px-0",
+          active
+            ? "bg-secondary text-foreground"
+            : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+        )}
+      >
+        <Icon
+          className={cn(
+            "h-4 w-4 shrink-0",
+            active ? "text-primary" : "text-muted-foreground group-hover:text-foreground",
+          )}
+        />
+        {!collapsed && <span className="whitespace-nowrap">{item}</span>}
+        {!collapsed && active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary" />}
+      </Link>
+    );
+  };
+
   return (
-    <Sidebar
-      collapsible="icon"
-      className="border-r border-border/40 bg-sidebar backdrop-blur-2xl"
+    <aside
+      className={cn(
+        "fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-sidebar-border bg-sidebar lg:flex",
+        "transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
+        collapsed ? "w-[68px]" : "w-[240px]",
+      )}
     >
-      {/* Header */}
-      <SidebarHeader className="h-20 flex items-center px-4 pt-5">
-        <Link href="/dashboard" className="flex items-center gap-3 overflow-hidden group">
-          <div className="w-10 h-10 rounded-xl gradient-brand flex items-center justify-center shadow-lg shadow-blue-500/25 group-hover:scale-105 transition-transform duration-300">
-            <GraduationCap className="h-5 w-5 text-white" />
-          </div>
-          <div className="group-data-[collapsible=icon]:hidden">
-            <span className="font-extrabold text-lg gradient-text leading-none">
-              AgentTube
-            </span>
-            <p className="text-[10px] text-muted-foreground mt-0.5 tracking-wide">
-              AI Learning Studio
-            </p>
-          </div>
-        </Link>
-      </SidebarHeader>
-
-      <SidebarContent className="px-3 pt-4">
-        {/* Main Navigation */}
-        <SidebarGroup>
-          <SidebarGroupLabel className="group-data-[collapsible=icon]:hidden text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60 px-2 mb-2">
-            Workspace
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu className="gap-1">
-              {navItems.map((item) => (
-                <SidebarMenuItem key={item.href}>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={isActive(item.href)}
-                    tooltip={item.name}
-                    className={cn(
-                      "rounded-xl h-11 px-3 transition-all duration-300",
-                      isActive(item.href)
-                        ? "bg-primary/10 text-primary shadow-sm border border-primary/10"
-                        : "text-muted-foreground hover:bg-accent/10 hover:text-foreground",
-                    )}
-                  >
-                    <Link href={item.href} className="flex items-center gap-3">
-                      <item.icon
-                        className={cn(
-                          "h-5 w-5 shrink-0",
-                          isActive(item.href)
-                            ? "text-primary"
-                            : "text-muted-foreground",
-                        )}
-                      />
-                      <span className="font-semibold text-sm">{item.name}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        {/* User Info */}
-        <SidebarGroup className="px-2 mt-3 group-data-[collapsible=icon]:hidden">
-          <div className="glass rounded-xl p-3 border border-border/40">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg gradient-brand flex items-center justify-center text-white font-bold text-sm shrink-0 shadow-md shadow-blue-500/20">
-                {user?.name?.charAt(0)?.toUpperCase() || "U"}
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-foreground truncate">
-                  {user?.name || "User"}
-                </p>
-                <p className="text-[10px] text-muted-foreground truncate">
-                  {user?.email || ""}
-                </p>
-              </div>
-            </div>
-          </div>
-        </SidebarGroup>
-
-        {/* Go Pro Section */}
-        <SidebarGroup className="mt-3 px-2 group-data-[collapsible=icon]:hidden">
-          <div className="relative rounded-xl p-4 overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-br from-blue-500/10 to-cyan-500/10" />
-            <div className="absolute -top-8 -right-8 w-24 h-24 bg-blue-500/10 rounded-full blur-2xl" />
-            <div className="relative z-10 space-y-3">
-              <div className="flex items-center gap-2">
-                <Zap className="h-4 w-4 text-primary" />
-                <p className="text-xs font-bold text-primary uppercase tracking-widest">
-                  Go Pro
-                </p>
-              </div>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                Unlock unlimited documents and advanced AI insights.
-              </p>
-              <button className="w-full rounded-lg gradient-brand text-white font-bold text-xs uppercase tracking-wide h-9 shadow-lg shadow-blue-500/25 transition-all duration-300 hover:opacity-90 hover:shadow-blue-500/40 active:scale-[0.98]">
-                Upgrade Now
-              </button>
-            </div>
-          </div>
-        </SidebarGroup>
-      </SidebarContent>
-
-      {/* Footer */}
-      <SidebarFooter className="p-3 group-data-[collapsible=icon]:p-2 border-t border-border/30 space-y-2">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-xl h-11 px-3 transition-all flex items-center gap-3"
-              tooltip="Sign Out"
-              onClick={logout}
+      {/* Brand */}
+      <Link
+        href="/dashboard"
+        className={cn("flex items-center gap-2.5 px-5 pb-5 pt-6", collapsed && "justify-center px-0")}
+      >
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <GraduationCap className="h-4 w-4" />
+        </span>
+        {!collapsed && (
+          <span className="min-w-0">
+            <span
+              className="block text-[15px] font-bold leading-none tracking-tight"
+              style={{ fontFamily: "var(--font-display)" }}
             >
-              <LogOut className="h-5 w-5 shrink-0" />
-              <span className="font-semibold text-sm">Sign Out</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-
-        <Link href="/gamehub">
-          <div className="w-full bg-gradient-to-r from-orange-500 to-amber-500 text-white gap-2 rounded-xl h-11 flex items-center justify-center group-data-[collapsible=icon]:aspect-square group-data-[collapsible=icon]:p-0 shadow-lg shadow-orange-500/20 transition-all duration-300 hover:opacity-90 active:scale-[0.98]">
-            <Zap className="h-5 w-5 shrink-0" />
-            <span className="group-data-[collapsible=icon]:hidden font-bold uppercase tracking-widest text-xs">
-              Game Hub
+              StudyAI
             </span>
+          </span>
+        )}
+      </Link>
+
+      {/* Nav */}
+      <nav className={cn("flex-1 overflow-y-auto py-2", collapsed ? "space-y-6 px-2" : "space-y-6 px-3")}>
+        <div className={collapsed ? "space-y-1" : "space-y-1"}>
+          {PRIMARY.map((n) => (
+            <NavRow key={n.href} item={n.name} href={n.href} icon={n.icon} />
+          ))}
+        </div>
+
+        {!collapsed && (
+          <>
+            <div>
+              <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+                Growth
+              </p>
+              <div className="space-y-1">
+                {GROWTH.map((n) => (
+                  <NavRow key={n.href} item={n.name} href={n.href} icon={n.icon} />
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-1">
+              {SECONDARY.map((n) => (
+                <NavRow key={n.href} item={n.name} href={n.href} icon={n.icon} />
+              ))}
+            </div>
+          </>
+        )}
+
+        {collapsed && (
+          <div className="space-y-1">
+            {[...GROWTH, ...SECONDARY].map((n) => (
+              <NavRow key={n.href} item={n.name} href={n.href} icon={n.icon} />
+            ))}
           </div>
-        </Link>
-      </SidebarFooter>
-    </Sidebar>
+        )}
+
+        {/* Upgrade card */}
+        {collapsed ? (
+          <Link
+            href="/settings"
+            title="Upgrade to Pro"
+            aria-label="Upgrade to Pro"
+            className="mt-4 flex items-center justify-center rounded-xl border border-border bg-background p-2.5 transition-colors hover:bg-sidebar-accent"
+          >
+            <Sparkles className="h-4 w-4 text-primary" />
+          </Link>
+        ) : (
+          <div className="mt-4 rounded-xl border border-border bg-background p-3.5">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-primary" />
+              <p className="text-sm font-semibold">Upgrade to Pro</p>
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              Unlimited docs, advanced AI summaries and export.
+            </p>
+            <Link
+              href="/settings"
+              className="mt-3 inline-flex w-full items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              View plans
+            </Link>
+          </div>
+        )}
+      </nav>
+
+      {/* User card */}
+      <div className="border-t border-sidebar-border p-3">
+        <div
+          className={cn(
+            "flex items-center rounded-lg px-2 py-1.5",
+            collapsed ? "justify-center px-0" : "gap-2.5",
+          )}
+        >
+          {collapsed ? (
+            <button
+              onClick={logout}
+              title={`${user?.name || "Learner"} · Sign out`}
+              aria-label="Sign out"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-sm font-bold text-primary transition-colors hover:bg-destructive/10 hover:text-destructive cursor-pointer"
+            >
+              {user?.name?.charAt(0)?.toUpperCase() || "U"}
+            </button>
+          ) : (
+            <>
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-sm font-bold text-primary">
+                {user?.name?.charAt(0)?.toUpperCase() || "U"}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold leading-tight">
+                  {user?.name || "Learner"}
+                </p>
+                <p className="truncate text-[11px] text-muted-foreground">
+                  Free plan
+                </p>
+              </div>
+              <button
+                onClick={logout}
+                aria-label="Sign out"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </aside>
   );
 }

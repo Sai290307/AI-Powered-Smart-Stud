@@ -73,7 +73,7 @@ export default function SettingsPage() {
 
   return (
     <DashboardShell>
-      <main className="bg-aurora min-h-full">
+      <main className="min-h-full bg-background">
         <div className="max-w-4xl mx-auto px-4 py-8 space-y-10 pb-20">
         <Tabs defaultValue="profile" className="w-full">
           <TabsList className="grid w-full grid-cols-4 h-14 p-1 bg-muted/50 border border-border/30 rounded-2xl">
@@ -109,7 +109,7 @@ export default function SettingsPage() {
 
           <div className="mt-8 space-y-8">
             <TabsContent value="profile" className="space-y-6">
-              <Card className="glass-card rounded-2xl">
+              <Card className="rounded-2xl border border-border bg-card">
                 <CardHeader>
                   <CardTitle className="text-2xl font-bold text-foreground">
                     Public Profile
@@ -194,7 +194,7 @@ export default function SettingsPage() {
             </TabsContent>
 
             <TabsContent value="notifications" className="space-y-6">
-              <Card className="glass-card rounded-2xl">
+              <Card className="rounded-2xl border border-border bg-card">
                 <CardHeader>
                   <CardTitle className="text-2xl font-bold text-foreground">
                     Notification Preferences
@@ -246,7 +246,7 @@ export default function SettingsPage() {
             </TabsContent>
 
             <TabsContent value="appearance" className="space-y-6">
-              <Card className="glass-card rounded-2xl">
+              <Card className="rounded-2xl border border-border bg-card">
                 <CardHeader>
                   <CardTitle className="text-2xl font-bold text-foreground">
                     Interface Customization
@@ -340,7 +340,7 @@ export default function SettingsPage() {
             </TabsContent>
 
             <TabsContent value="security" className="space-y-6">
-              <Card className="glass-card rounded-2xl">
+              <Card className="rounded-2xl border border-border bg-card">
                 <CardHeader>
                   <CardTitle className="text-2xl font-bold text-foreground">
                     Security & Privacy

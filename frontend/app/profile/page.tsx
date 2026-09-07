@@ -144,7 +144,7 @@ const Profile = () => {
 
   return (
     <DashboardShell>
-      <main className="bg-aurora min-h-full">
+      <main className="min-h-full bg-background">
         <div className="max-w-5xl mx-auto px-4 py-8">
           <div className="grid lg:grid-cols-[240px_1fr] gap-8">
           {/* Sidebar Navigation */}
@@ -175,7 +175,7 @@ const Profile = () => {
                 className="space-y-8"
               >
                 {/* Profile Card */}
-                <div className="glass-card rounded-2xl p-6">
+                <div className="rounded-2xl border border-border bg-card p-6">
                   <h2 className="text-xl font-bold text-foreground mb-6">
                     Profile Information
                   </h2>
@@ -226,7 +226,7 @@ const Profile = () => {
                 </div>
 
                 {/* Usage Stats */}
-                <div className="glass-card rounded-2xl p-6">
+                <div className="rounded-2xl border border-border bg-card p-6">
                   <h2 className="text-xl font-bold text-foreground mb-6">
                     Usage This Month
                   </h2>
@@ -266,7 +266,7 @@ const Profile = () => {
 
                 {/* Gamification Stats */}
                 {gamification && (
-                  <div className="glass-card rounded-2xl p-6">
+                  <div className="rounded-2xl border border-border bg-card p-6">
                     <h2 className="text-xl font-bold text-foreground mb-6">
                       Learning Progress
                     </h2>
@@ -307,7 +307,7 @@ const Profile = () => {
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="glass-card rounded-2xl p-6"
+                className="rounded-2xl border border-border bg-card p-6"
               >
                 <h2 className="text-xl font-bold text-foreground mb-6">
                   Notification Preferences
@@ -353,7 +353,7 @@ const Profile = () => {
                 animate={{ opacity: 1, y: 0 }}
                 className="space-y-6"
               >
-                <div className="glass-card rounded-2xl p-6">
+                <div className="rounded-2xl border border-border bg-card p-6">
                   <h2 className="text-xl font-bold text-foreground mb-6">
                     Password
                   </h2>
@@ -377,7 +377,7 @@ const Profile = () => {
                     Update Password
                   </Button>
                 </div>
-                <div className="glass-card rounded-2xl p-6">
+                <div className="rounded-2xl border border-border bg-card p-6">
                   <h2 className="text-xl font-bold text-foreground mb-6">
                     Two-Factor Authentication
                   </h2>
@@ -400,7 +400,7 @@ const Profile = () => {
                 animate={{ opacity: 1, y: 0 }}
                 className="space-y-6"
               >
-                <div className="glass-card rounded-2xl p-6">
+                <div className="rounded-2xl border border-border bg-card p-6">
                   <h2 className="text-xl font-bold text-foreground mb-6">
                     Current Plan
                   </h2>
@@ -422,7 +422,7 @@ const Profile = () => {
                   </div>
                 </div>
                 <div className="grid md:grid-cols-2 gap-4">
-                  <div className="glass-card rounded-2xl p-6">
+                  <div className="rounded-2xl border border-border bg-card p-6">
                     <h3 className="font-semibold text-foreground mb-2">Free</h3>
                     <p className="text-3xl font-bold text-foreground mb-4">
                       $0
@@ -446,7 +446,7 @@ const Profile = () => {
                       ))}
                     </ul>
                   </div>
-                  <div className="glass-card rounded-2xl p-6 border-primary/50">
+                  <div className="rounded-2xl border border-border bg-card p-6 border-primary/50">
                     <div className="flex items-center gap-2 mb-2">
                       <h3 className="font-semibold text-foreground">Pro</h3>
                       <span className="text-xs px-2 py-0.5 rounded-full bg-primary/20 text-primary font-bold">

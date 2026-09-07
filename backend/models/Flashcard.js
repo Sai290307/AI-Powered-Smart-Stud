@@ -25,6 +25,36 @@ const flashcardSchema = mongoose.Schema(
     explanation: {
       type: String,
     },
+
+    // Spaced Repetition (SM-2) fields
+    repetitions: {
+      type: Number,
+      default: 0,
+    },
+    intervalDays: {
+      type: Number,
+      default: 0,
+    },
+    easeFactor: {
+      type: Number,
+      default: 2.5,
+    },
+    dueDate: {
+      type: Date,
+      default: Date.now,
+    },
+    lastReviewedAt: {
+      type: Date,
+      default: null,
+    },
+    reviewCount: {
+      type: Number,
+      default: 0,
+    },
+    lapses: {
+      type: Number,
+      default: 0,
+    },
   },
   {
     timestamps: true,

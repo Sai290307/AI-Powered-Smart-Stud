@@ -1,5 +1,6 @@
 const Document = require("../models/Document");
 const QuizAttempt = require("../models/QuizAttempt");
+const { buildConceptGraph } = require("../services/conceptGraphService");
 
 exports.getDocumentById = async (req, res) => {
   try {
@@ -97,5 +98,22 @@ exports.getUserDocuments = async (req, res) => {
       success: false,
       message: "Server error",
     });
+  }
+};
+
+exports.getConceptGraph = async (req, res, next) => {
+  try {
+    const document = await Document.findById(req.params.id);
+    if (!document) {
+      return res.status(404).json({ success: false, message: "Document not found" });
+    }
+    if (String(document.user) !== String(req.user._id)) {
+      return res.status(403).json({ success: false, message: "Not authorized" });
+    }
+
+    const graph = await buildConceptGraph(req.params.id);
+    res.json({ success: true, data: graph });
+  } catch (error) {
+    next(error);
   }
 };

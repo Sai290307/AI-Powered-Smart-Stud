@@ -3,6 +3,11 @@ const router = express.Router();
 const { protect } = require("../middleware/auth");
 const { ChatGroq } = require("@langchain/groq");
 const ErrorResponse = require("../utils/errorResponse");
+const { GROQ_MODEL } = require("../config/ai");
+const {
+  feynmanTeaching,
+  adaptiveQuiz,
+} = require("../controllers/aiController");
 
 // Initialize Groq LLM for chat
 let llm;
@@ -11,7 +16,7 @@ const initChatLLM = () => {
   if (!llm) {
     llm = new ChatGroq({
       apiKey: process.env.GROQ_API_KEY || process.env.Groq_API_KEY,
-      model: "llama-3.3-70b-versatile",
+      model: GROQ_MODEL,
       temperature: 0.3,
     });
   }
@@ -61,5 +66,15 @@ If asked to generate quizzes, flashcards, or summaries, provide structured conte
     });
   }
 });
+
+// @desc    Feynman teaching - grade user explanation of a document
+// @route   POST /api/ai/feynman
+// @access  Private
+router.post("/feynman", protect, feynmanTeaching);
+
+// @desc    Adaptive conversational quiz - get next question
+// @route   POST /api/ai/adaptive-quiz
+// @access  Private
+router.post("/adaptive-quiz", protect, adaptiveQuiz);
 
 module.exports = router;

@@ -3,6 +3,7 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs").promises;
 const { parseFile } = require("../services/parserService");
+const { fetchUrlContent } = require("../services/urlParserService");
 const { processDocument } = require("../services/aiService");
 const Document = require("../models/Document");
 const User = require("../models/User");
@@ -45,9 +46,11 @@ const upload = multer({
 
 const uploadFile = async (req, res, next) => {
   try {
-    console.log("Upload request received:", req.file);
+    console.log("Upload request received:", req.file || req.body.videoUrl || "nothing");
 
-    if (!req.file) {
+    const videoUrl = (req.body && req.body.videoUrl || "").trim();
+
+    if (!req.file && !videoUrl) {
       return next(new ErrorResponse("No file uploaded", 400));
     }
 
@@ -57,39 +60,60 @@ const uploadFile = async (req, res, next) => {
     }
 
     const userId = req.user.id;
-    console.log("Processing file for user:", userId);
+    console.log("Processing request for user:", userId);
 
-    // Read file buffer into memory BEFORE processing (to store in DB)
+    let text = "";
+    let filename = "";
     let fileBuffer = null;
-    const mimeType = req.file.mimetype || "application/octet-stream";
-    try {
-      fileBuffer = await fs.readFile(req.file.path);
-      console.log("File buffer read, size:", fileBuffer.length);
-    } catch (readError) {
-      console.warn("Could not read file buffer:", readError.message);
-      // Non-fatal: file will still be processed, just not stored in DB
-    }
+    let mimeType = null;
 
-    // Parse the file content - pass the full file object (has .path, .originalname, etc.)
-    let text;
-    try {
-      text = await parseFile(req.file);
-      console.log("File parsed successfully, text length:", text.length);
-    } catch (parseError) {
-      console.error("File parsing error:", parseError);
-      throw new ErrorResponse("Failed to parse file content", 400);
+    if (req.file) {
+      // ── File upload path ──
+      filename = req.file.originalname;
+      mimeType = req.file.mimetype || "application/octet-stream";
+
+      // Read file buffer into memory BEFORE processing (to store in DB)
+      try {
+        fileBuffer = await fs.readFile(req.file.path);
+        console.log("File buffer read, size:", fileBuffer.length);
+      } catch (readError) {
+        console.warn("Could not read file buffer:", readError.message);
+      }
+
+      // Parse the file content
+      try {
+        text = await parseFile(req.file);
+        console.log("File parsed successfully, text length:", text.length);
+      } catch (parseError) {
+        console.error("File parsing error:", parseError);
+        throw new ErrorResponse("Failed to parse file content", 400);
+      }
+    } else {
+      // ── Link / video URL path ──
+      try {
+        const content = await fetchUrlContent(videoUrl);
+        text = content.text;
+        filename = content.title || videoUrl;
+        // PDFs fetched from a link are stored as fileData so the Reader can render them.
+        fileBuffer = content.fileBuffer || null;
+        mimeType = content.fileMimeType || null;
+        console.log("Link fetched successfully, text length:", text.length, "hasBuffer:", !!fileBuffer);
+      } catch (urlError) {
+        console.error("URL fetch error:", urlError.message);
+        throw new ErrorResponse(urlError.message, 400);
+      }
     }
 
     // Process document with AI
     console.log("Starting document processing...");
     const documentId = await processDocument(
       userId,
-      req.file.originalname,
+      filename,
       text,
     );
     console.log("Document processed successfully, ID:", documentId);
 
-    // Store the file in the database
+    // Store the file in the database (only for uploaded files)
     if (fileBuffer) {
       try {
         await Document.findByIdAndUpdate(documentId, {
@@ -103,14 +127,16 @@ const uploadFile = async (req, res, next) => {
     }
 
     // Clean up temp file from disk
-    try {
-      const filePath = req.file.path;
-      if (filePath) {
-        await fs.unlink(filePath);
-        console.log("Temp file cleaned up");
+    if (req.file && req.file.path) {
+      try {
+        const filePath = req.file.path;
+        if (filePath) {
+          await fs.unlink(filePath);
+          console.log("Temp file cleaned up");
+        }
+      } catch (cleanupError) {
+        console.warn("File cleanup warning:", cleanupError);
       }
-    } catch (cleanupError) {
-      console.warn("File cleanup warning:", cleanupError);
     }
 
     // Fetch the completed document

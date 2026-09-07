@@ -11,6 +11,7 @@ const {
   QUIZ_PROMPT,
   FLASHCARD_PROMPT,
 } = require("../utils/prompts");
+const { GROQ_MODEL } = require("../config/ai");
 
 let llm;
 
@@ -19,7 +20,7 @@ const initLLM = () => {
   if (!llm) {
     llm = new ChatGroq({
       apiKey: process.env.GROQ_API_KEY,
-      model: "llama-3.3-70b-versatile",
+      model: GROQ_MODEL,
       temperature: 0.1,
     });
   }

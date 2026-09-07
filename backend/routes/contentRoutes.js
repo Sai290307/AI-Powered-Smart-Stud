@@ -5,11 +5,18 @@ const {
   getDocumentById,
   getDocumentFile,
   getUserDocuments,
+  getConceptGraph,
 } = require("../controllers/contentController");
 const {
   saveQuizAttempt,
   getQuizAttempt,
 } = require("../controllers/quizController");
+const {
+  getReviewToday,
+  getDocumentDueFlashcards,
+  submitFlashcardReview,
+  getDocumentSRSStats,
+} = require("../controllers/reviewController");
 
 // AI Content Generation Routes
 const {
@@ -24,6 +31,15 @@ router.get("/documents/:id", protect, getDocumentById);
 router.get("/documents/:id/file", protect, getDocumentFile);
 router.post("/documents/:docId/quiz-attempt", protect, saveQuizAttempt);
 router.get("/documents/:docId/quiz-attempt", protect, getQuizAttempt);
+
+// Spaced Repetition (SRS) routes
+router.get("/review/today", protect, getReviewToday);
+router.get("/documents/:id/review", protect, getDocumentDueFlashcards);
+router.get("/documents/:id/srs-stats", protect, getDocumentSRSStats);
+router.post("/review/:id", protect, submitFlashcardReview);
+
+// Concept graph route
+router.get("/documents/:id/concept-graph", protect, getConceptGraph);
 
 // Generate AI content for a document
 router.post(

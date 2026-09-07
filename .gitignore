@@ -7,3 +7,8 @@ node_modules/
 .DS_Store
 dist/
 build/
+.agents/
+.claude/
+.git/
+.opencode/
+.vscode/

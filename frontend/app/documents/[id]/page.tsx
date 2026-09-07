@@ -1,751 +1,725 @@
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5
+ * Genre: modern-minimal · Document workspace: flat light canvas console
+ * Theme: StudyAI tokens locked · accent reserved for active state
+ */
 "use client";
+
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/useAuth";
 import { recordAction } from "@/lib/gamification";
-import { apiFetch, API_BASE, documentFileUrl } from "@/lib/api";
+import { apiFetch, API_BASE, getDocumentDueFlashcards, type SRSFlashcard } from "@/lib/api";
+import { ReviewSession } from "@/components/study/review-session";
+import { FeynmanMode } from "@/components/study/feynman-mode";
+import { AdaptiveQuiz } from "@/components/study/adaptive-quiz";
+import { SummaryReader } from "@/components/study/summary-reader";
+import { DocumentViewer } from "@/components/study/document-viewer";
 import {
   ArrowLeft,
   Award,
   BookOpen,
   CheckCircle2,
-  ChevronRight,
   FileText,
-  GraduationCap,
-  LayoutDashboard,
   Loader2,
   Sparkles,
   XCircle,
   Zap,
   BrainCircuit,
+  CalendarClock,
+  MessageSquareText,
+  FileStack,
+  ExternalLink,
+  Download,
+  ChevronRight,
+  ChevronLeft,
+  Eye,
+  EyeOff,
+  Clock3,
+  Target,
+  Layers,
+  X,
+  PanelRightOpen,
+  PanelRightClose,
+  GraduationCap,
+  Box,
+  FolderOpen,
 } from "lucide-react";
-import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
+import { cn } from "@/lib/utils";
+import dynamic from "next/dynamic";
+import { getModelForDocument } from "@/lib/3d/modelMetadata";
+
+/* Lazy-load the 3D viewer only when the tab is opened (keeps the initial
+   bundle small and avoids SSR issues with WebGL). */
+const ThreeDExplorer = dynamic(
+  () => import("@/components/three/ModelViewer").then((m) => m.ModelViewer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[360px] items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      </div>
+    ),
+  },
+);
+
+interface Doc {
+  _id: string;
+  filename: string;
+  createdAt: string;
+  fileMimeType?: string;
+  summary?: string;
+  flashcards: Array<{ front: string; back: string }>;
+  quizzes: Array<{ _id: string; question: string; options: string[]; correctAnswer: number }>;
+  quizAttempt?: { _id: string; score: number; totalQuestions: number; answers: Array<{ selected: number; correct: boolean }>; completedAt: string };
+}
+interface QuizAttempt {
+  _id: string;
+  score: number;
+  totalQuestions: number;
+  answers: Array<{ quiz: string; selected: number; correct: boolean }>;
+  completedAt: string;
+}
+type Mode = "summary" | "flashcards" | "quiz" | "review" | "teach" | "adaptive" | "3d";
 
 export default function DocumentViewPage() {
   const { id } = useParams();
   const router = useRouter();
   const { user, isLoading: authIsLoading } = useAuth();
-
-  interface Document {
-    _id: string;
-    filename: string;
-    createdAt: string;
-    summary?: string;
-    flashcards: Array<{ front: string; back: string }>;
-    quizzes: Array<{
-      _id: string;
-      question: string;
-      options: string[];
-      correctAnswer: number;
-    }>;
-    quizAttempt?: {
-      _id: string;
-      score: number;
-      totalQuestions: number;
-      answers: Array<{ selected: number; correct: boolean }>;
-      completedAt: string;
-    };
-  }
-
-  interface QuizAttempt {
-    _id: string;
-    score: number;
-    totalQuestions: number;
-    answers: Array<{ quiz: string; selected: number; correct: boolean }>;
-    completedAt: string;
-  }
-
-  const [doc, setDoc] = useState<Document | null>(null);
+  const [doc, setDoc] = useState<Doc | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
-
-  const [flippedFlashcards, setFlippedFlashcards] = useState<Set<number>>(new Set());
-  const [selectedQuiz, setSelectedQuiz] = useState<{
-    [key: number]: { selected: number; correct: boolean };
-  }>({});
+  const [mode, setMode] = useState<Mode>("summary");
+  const [showSource, setShowSource] = useState(false);
+  const [flipped, setFlipped] = useState<Set<number>>(new Set());
+  const [focusedCard, setFocusedCard] = useState(0);
+  const [showBack, setShowBack] = useState(false);
+  const [flippedCount, setFlippedCount] = useState(0);
+  const [selectedQuiz, setSelectedQuiz] = useState<Record<number, { selected: number; correct: boolean }>>({});
   const [quizAttempt, setQuizAttempt] = useState<QuizAttempt | null>(null);
   const [savingAttempt, setSavingAttempt] = useState(false);
+  const [quizIndex, setQuizIndex] = useState(0);
   const [xpToast, setXpToast] = useState<{ message: string; xp: number } | null>(null);
-  const [flippedCount, setFlippedCount] = useState(0);
+  const [dueCards, setDueCards] = useState<SRSFlashcard[]>([]);
+  const [reviewLoading, setReviewLoading] = useState(true);
 
   useEffect(() => {
     if (xpToast) {
-      const timer = setTimeout(() => setXpToast(null), 3000);
-      return () => clearTimeout(timer);
+      const t = setTimeout(() => setXpToast(null), 3000);
+      return () => clearTimeout(t);
     }
   }, [xpToast]);
+  useEffect(() => {
+    if (!showSource) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowSource(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showSource]);
 
   useEffect(() => {
-    const fetchDocumentAndAttempt = async () => {
+    const fetchDoc = async () => {
       if (!user || authIsLoading || !id) return;
-
       try {
         setLoading(true);
         const res = await fetch(`${API_BASE}/content/documents/${id}`, {
           headers: { Authorization: `Bearer ${user!.token}` },
         });
-
         const data = await res.json();
-
         if (res.ok) {
           setDoc(data.data);
-
           if (data.data.quizAttempt) {
             setQuizAttempt(data.data.quizAttempt);
-            const restoredQuiz: Record<number, { selected: number; correct: boolean }> = {};
-            data.data.quizAttempt.answers.forEach(
-              (ans: { selected: number; correct: boolean }, index: number) => {
-                restoredQuiz[index] = { selected: ans.selected, correct: ans.correct };
-              },
-            );
-            setSelectedQuiz(restoredQuiz);
+            const restored: Record<number, { selected: number; correct: boolean }> = {};
+            data.data.quizAttempt.answers.forEach((a: { selected: number; correct: boolean }, idx: number) => {
+              restored[idx] = { selected: a.selected, correct: a.correct };
+            });
+            setSelectedQuiz(restored);
           }
-        } else {
-          setErrorMsg(data.message || "Failed to fetch document");
-        }
+        } else setErrorMsg(data.message || "Failed to fetch document");
       } catch {
         setErrorMsg("Server connection failed");
       } finally {
         setLoading(false);
       }
     };
-
-    fetchDocumentAndAttempt();
+    fetchDoc();
   }, [id, user, authIsLoading]);
 
-  const handleFlashcardFlip = async (index: number) => {
-    setFlippedFlashcards((prev) => {
-      const newSet = new Set(prev);
-      if (newSet.has(index)) newSet.delete(index);
-      else newSet.add(index);
-      return newSet;
+  const refreshDueCards = async () => {
+    if (!user || !id) return;
+    try {
+      setReviewLoading(true);
+      const res = await getDocumentDueFlashcards(id as string, user.token);
+      setDueCards(res.flashcards || []);
+    } catch {
+      setDueCards([]);
+    } finally {
+      setReviewLoading(false);
+    }
+  };
+  useEffect(() => {
+    if (doc && user && !authIsLoading) queueMicrotask(refreshDueCards);
+  }, [doc, user, authIsLoading]);
+
+  const handleFlipToggle = async (idx: number) => {
+    setFlipped((p) => {
+      const n = new Set(p);
+      if (n.has(idx)) n.delete(idx);
+      else n.add(idx);
+      return n;
     });
-    if (!flippedFlashcards.has(index)) {
-      const newCount = flippedCount + 1;
-      setFlippedCount(newCount);
-      if (newCount % 5 === 0) {
+    if (!flipped.has(idx)) {
+      const c = flippedCount + 1;
+      setFlippedCount(c);
+      if (c % 5 === 0) {
         try {
           await recordAction(user!.token, "FLASHCARD_REVIEWED");
-          setXpToast({ message: "Flashcards reviewed!", xp: 5 });
-        } catch {
-          // ignore XP errors
-        }
+          setXpToast({ message: "Flashcards reviewed", xp: 5 });
+        } catch {}
       }
     }
   };
-
-  const handleQuizSelect = (quizIndex: number, optionIndex: number) => {
-    if (quizAttempt) return;
-    if (selectedQuiz[quizIndex]) return;
-
-    const quiz = doc!.quizzes[quizIndex];
-    const isCorrect = optionIndex === quiz.correctAnswer;
-
-    const newSelected = {
-      ...selectedQuiz,
-      [quizIndex]: { selected: optionIndex, correct: isCorrect },
-    };
-
-    setSelectedQuiz(newSelected);
-
-    if (Object.keys(newSelected).length === doc!.quizzes.length) {
-      saveQuizAttempt(newSelected);
-    }
+  const handleQuizSelect = (quizIdx: number, optIdx: number) => {
+    if (quizAttempt || selectedQuiz[quizIdx]) return;
+    const q = doc!.quizzes[quizIdx];
+    const correct = optIdx === q.correctAnswer;
+    const next = { ...selectedQuiz, [quizIdx]: { selected: optIdx, correct } };
+    setSelectedQuiz(next);
+    if (Object.keys(next).length === doc!.quizzes.length) saveQuizAttempt(next);
   };
-
-  const saveQuizAttempt = async (
-    answersState: Record<number, { selected: number; correct: boolean }>,
-  ) => {
+  const saveQuizAttempt = async (answersState: Record<number, { selected: number; correct: boolean }>) => {
     if (savingAttempt || quizAttempt) return;
-
     setSavingAttempt(true);
     try {
-      const score = Object.values(answersState).filter((a) => a.correct).length;
+      const s = Object.values(answersState).filter((a) => a.correct).length;
       const payload = {
-        score,
+        score: s,
         totalQuestions: doc!.quizzes.length,
-        answers: doc!.quizzes.map((quiz, index: number) => ({
-          quiz: quiz._id,
-          selected: answersState[index]?.selected || -1,
-          correct: answersState[index]?.correct || false,
+        answers: doc!.quizzes.map((q, idx) => ({
+          quiz: q._id,
+          selected: answersState[idx]?.selected ?? -1,
+          correct: answersState[idx]?.correct ?? false,
         })),
       };
-
-      const data = await apiFetch<{ success: boolean; data: QuizAttempt }>(
-        `/content/documents/${id}/quiz-attempt`,
-        {
-          method: "POST",
-          token: user!.token,
-          body: JSON.stringify(payload),
-        },
-      );
-
+      const data = await apiFetch<{ success: boolean; data: QuizAttempt }>(`/content/documents/${id}/quiz-attempt`, {
+        method: "POST",
+        token: user!.token,
+        body: JSON.stringify(payload),
+      });
       if (data.success) {
         setQuizAttempt(data.data);
         try {
           await recordAction(user!.token, "QUIZ_COMPLETED");
-          setXpToast({ message: "Quiz completed!", xp: 30 });
-        } catch {
-          // ignore XP errors
-        }
+          setXpToast({ message: "Quiz completed", xp: 30 });
+        } catch {}
       }
-    } catch (error) {
-      console.error("Failed to save quiz attempt:", error);
+    } catch (e) {
+      console.error(e);
     } finally {
       setSavingAttempt(false);
     }
   };
+  const score = () => Object.values(selectedQuiz).filter((a) => a.correct).length;
 
-  const calculateScore = () => {
-    if (!doc?.quizzes) return 0;
-    return Object.values(selectedQuiz).filter((a) => a.correct).length;
-  };
-
-  if (authIsLoading) {
+  if (authIsLoading)
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl gradient-brand flex items-center justify-center shadow-lg shadow-blue-500/20 animate-pulse-glow">
-            <GraduationCap className="h-6 w-6 text-white" />
-          </div>
-          <Loader2 className="animate-spin h-6 w-6 text-primary" />
-        </div>
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <Loader2 className="h-6 w-6 animate-spin text-primary" />
       </div>
     );
-  }
-
-  if (loading) {
+  if (loading)
     return (
       <DashboardShell>
-        <div className="max-w-7xl mx-auto px-6 py-8 space-y-8">
-          <div className="flex items-center gap-4">
-            <Skeleton className="w-10 h-10 rounded-xl" />
-            <div className="space-y-2">
-              <Skeleton className="w-64 h-7 rounded-lg" />
-              <Skeleton className="w-32 h-4 rounded-lg" />
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <Skeleton className="h-10 w-24 rounded-xl" />
-            <Skeleton className="h-10 w-28 rounded-xl" />
-            <Skeleton className="h-10 w-20 rounded-xl" />
-          </div>
-          <div className="grid lg:grid-cols-2 gap-6">
-            <Skeleton className="h-[500px] lg:h-[700px] rounded-2xl" />
-            <Skeleton className="h-[500px] lg:h-[700px] rounded-2xl" />
-          </div>
+        <div className="mx-auto max-w-[760px] px-4 py-10 sm:px-6">
+          <Skeleton className="h-14 rounded-2xl" />
+          <Skeleton className="mt-6 h-[520px] rounded-3xl" />
         </div>
       </DashboardShell>
     );
-  }
-
   if (errorMsg === "Login required" || (!user && !authIsLoading)) {
     router.replace("/login");
     return null;
   }
-
-  if (errorMsg) {
+  if (errorMsg)
     return (
       <DashboardShell>
-        <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-6">
-          <div className="w-16 h-16 rounded-2xl bg-destructive/10 flex items-center justify-center">
-            <XCircle className="h-8 w-8 text-destructive" />
+        <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 py-16">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-destructive/20 bg-destructive/10">
+            <XCircle className="h-6 w-6 text-destructive" />
           </div>
-          <div className="text-center space-y-2">
-            <p className="text-lg font-bold text-foreground">Failed to load document</p>
-            <p className="text-sm text-muted-foreground">{errorMsg}</p>
-          </div>
-          <Link href="/documents">
-            <Button variant="outline" className="rounded-xl gap-2">
-              <ArrowLeft className="h-4 w-4" />
-              Back to Documents
-            </Button>
-          </Link>
+          <p className="text-sm font-semibold">Failed to load document</p>
+          <p className="text-sm text-muted-foreground">{errorMsg}</p>
+          <Button variant="outline" className="rounded-lg" onClick={() => router.push("/documents")}>
+            <ArrowLeft className="h-4 w-4" /> Back to library
+          </Button>
         </div>
       </DashboardShell>
     );
-  }
-
   if (!doc) return null;
 
   const createdAt = doc.createdAt ? new Date(doc.createdAt).toLocaleDateString() : "";
+  const totalCards = doc.flashcards?.length || 0;
+  const totalQuiz = doc.quizzes?.length || 0;
+  const fc = totalCards > 0 ? doc.flashcards[Math.min(focusedCard, totalCards - 1)] : null;
+
+  /* Detect which 3D model (if any) matches this document's subject, so a given
+     document doesn't always render the same model (e.g. the brain). */
+  const modelHaystack = [
+    doc.filename || "",
+    doc.summary || "",
+    ...(doc.flashcards || []).map((f) => `${f.front} ${f.back}`),
+  ]
+    .join(" ")
+    .toLowerCase();
+  const matchedModel = getModelForDocument(modelHaystack);
+
+  /* Primary study tabs (brief IA). Extra modes kept functional beneath. */
+  const primaryModes: Array<{ id: Mode; label: string; icon: React.ComponentType<{ className?: string }>; count?: number }> = [
+    { id: "summary", label: "Summary", icon: FileStack },
+    { id: "flashcards", label: "Flashcards", icon: BookOpen, count: totalCards },
+    { id: "quiz", label: "Quiz", icon: Layers, count: totalQuiz },
+    { id: "review", label: "Review", icon: CalendarClock, count: dueCards.length },
+  ];
+  const extraModes: Array<{ id: Mode; label: string; icon: React.ComponentType<{ className?: string }>; count?: number }> = [
+    { id: "teach", label: "Teach", icon: BrainCircuit },
+    { id: "adaptive", label: "AI Tutor", icon: MessageSquareText },
+    { id: "3d", label: "3D", icon: Box },
+  ];
+  const allModes = [...primaryModes, ...extraModes];
+
+  const sectionTitle = (label: string) => (
+    <h2 className="mono flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+      <span className="h-1.5 w-1.5 rounded-full bg-primary" /> {label}
+    </h2>
+  );
+
+  const surface = "rounded-2xl border border-border bg-card";
+  const emptyCard = (Icon: React.ComponentType<{ className?: string }>, title: string, sub: string) => (
+    <Card className="rounded-3xl border-border bg-card shadow-none">
+      <CardContent className="py-12 text-center">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-muted">
+          <Icon className="mx-auto h-6 w-6 text-muted-foreground/60" />
+        </div>
+        <p className="mt-3 text-sm font-medium">{title}</p>
+        <p className="text-xs text-muted-foreground">{sub}</p>
+      </CardContent>
+    </Card>
+  );
 
   return (
     <DashboardShell>
-      {/* XP Toast Notification */}
       <AnimatePresence>
         {xpToast && (
           <motion.div
-            initial={{ opacity: 0, y: -50, scale: 0.95 }}
+            initial={{ opacity: 0, y: -12, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -50, scale: 0.95 }}
-            className="fixed top-20 left-1/2 -translate-x-1/2 z-50"
+            exit={{ opacity: 0, y: -12, scale: 0.98 }}
+            className="fixed left-1/2 top-16 z-50 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-border bg-card px-4 py-2 text-sm font-semibold shadow-lg"
           >
-            <div className="px-6 py-3 rounded-2xl bg-gradient-to-r from-blue-500 to-cyan-500 text-white font-bold shadow-2xl flex items-center gap-3">
-              <Zap className="h-5 w-5" />
-              <span>{xpToast.message}</span>
-              <span className="text-sm opacity-80">+{xpToast.xp} XP</span>
-            </div>
+            <Zap className="h-4 w-4 text-amber-500" /> {xpToast.message}{" "}
+            <span className="mono text-xs text-primary">+{xpToast.xp} XP</span>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-        {/* Back + Title + Metadata */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-          className="flex items-start gap-4"
-        >
-          <Link href="/documents">
-            <Button variant="ghost" size="icon" className="rounded-xl shrink-0">
-              <ArrowLeft className="h-5 w-5" />
+      <main className="min-h-full bg-background">
+        <div className="relative mx-auto max-w-[1240px] px-4 sm:px-6">
+          {/* ——— Document bar ——— */}
+          <div className="sticky top-[64px] z-20 mt-4 flex items-center gap-3 rounded-2xl border border-border bg-card px-3 py-2.5 shadow-[0_12px_28px_-20px_rgb(0_0_0/0.18)] sm:px-4">
+            <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 rounded-lg" onClick={() => router.push("/documents")} aria-label="Back to library">
+              <ArrowLeft className="h-4 w-4" />
             </Button>
-          </Link>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-3 flex-wrap">
-              <h1 className="text-2xl font-bold text-foreground truncate">{doc.filename}</h1>
-              <Badge
-                variant="outline"
-                className="rounded-full text-xs font-semibold px-3 py-1 border-primary/20 text-primary bg-primary/5"
-              >
-                <FileText className="h-3 w-3 mr-1" />
-                Document
-              </Badge>
+            <div className="min-w-0 flex-1">
+              <p className="mono flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                <GraduationCap className="h-3 w-3 text-primary" /> Document workspace
+              </p>
+              <h1 className="display-wrap truncate text-sm font-bold leading-tight sm:text-base" style={{ fontFamily: "var(--font-display)" }}>
+                {doc.filename}
+              </h1>
             </div>
-            <div className="flex items-center gap-3 mt-1.5 text-sm text-muted-foreground">
-              <span>Uploaded {createdAt}</span>
-              <span className="w-1 h-1 rounded-full bg-muted-foreground/30" />
-              <span>{doc.flashcards?.length || 0} flashcards</span>
-              <span className="w-1 h-1 rounded-full bg-muted-foreground/30" />
-              <span>{doc.quizzes?.length || 0} quiz questions</span>
+            <div className="hidden items-center gap-1.5 sm:flex">
+              <span className="mono inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                <FileText className="h-3 w-3 text-primary" />
+                {doc.fileMimeType?.includes("pdf") ? "PDF" : doc.fileMimeType?.includes("word") ? "DOCX" : "Document"}
+              </span>
+              <span className="mono hidden items-center gap-1 rounded-full bg-muted px-2 py-1 text-[11px] text-muted-foreground md:inline-flex">
+                <Clock3 className="h-3 w-3" /> {createdAt || "—"}
+              </span>
+              {quizAttempt && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-700">
+                  <Award className="h-3 w-3" /> {quizAttempt.score}/{quizAttempt.totalQuestions}
+                </span>
+              )}
+            </div>
+            <div className="hidden items-center gap-1.5 sm:flex">
+              <Button
+                variant={showSource ? "default" : "outline"}
+                size="sm"
+                className="h-9 gap-1.5 whitespace-nowrap rounded-lg"
+                onClick={() => setShowSource((v) => !v)}
+                aria-pressed={showSource}
+              >
+                {showSource ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
+                {showSource ? "Hide source" : "Source"}
+              </Button>
+              <a
+                href={`${API_BASE}/content/documents/${id}/file?token=${encodeURIComponent(user?.token || "")}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-secondary"
+              >
+                <ExternalLink className="h-3.5 w-3.5" /> Open
+              </a>
+            </div>
+            <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 rounded-lg sm:hidden" onClick={() => setShowSource((v) => !v)} aria-label="Toggle source" aria-pressed={showSource}>
+              {showSource ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
+            </Button>
+          </div>
+
+          {/* ——— Tab bar ——— */}
+          <div className="sticky top-[128px] z-20 mt-3">
+            <div className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-card p-1.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {allModes.map((m) => {
+                const active = mode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    onClick={() => setMode(m.id)}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer",
+                      active ? "bg-primary/8 text-primary" : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+                    )}
+                  >
+                    <m.icon className="h-3.5 w-3.5" />
+                    {m.label}
+                    {typeof m.count === "number" && m.count > 0 && (
+                      <span className={cn("mono rounded-full px-1.5 py-0.5 text-[10px]", active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>
+                        {m.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
-        </motion.div>
 
-        <Tabs defaultValue="summary" className="space-y-6">
-          <TabsList className="bg-muted/50 border border-border/30 rounded-xl p-1 h-11">
-            <TabsTrigger value="summary" className="rounded-lg gap-2 data-[state=active]:shadow-sm">
-              <FileText className="h-4 w-4" />
-              Summary
-            </TabsTrigger>
-            <TabsTrigger value="flashcards" className="rounded-lg gap-2 data-[state=active]:shadow-sm">
-              <BookOpen className="h-4 w-4" />
-              Flashcards
-              {doc.flashcards?.length > 0 && (
-                <span className="ml-1 text-xs bg-muted-foreground/10 px-1.5 py-0.5 rounded-full">
-                  {doc.flashcards.length}
-                </span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="quiz" className="rounded-lg gap-2 data-[state=active]:shadow-sm">
-              <LayoutDashboard className="h-4 w-4" />
-              Quiz
-              {doc.quizzes?.length > 0 && (
-                <span className="ml-1 text-xs bg-muted-foreground/10 px-1.5 py-0.5 rounded-full">
-                  {doc.quizzes.length}
-                </span>
-              )}
-            </TabsTrigger>
-          </TabsList>
-
-          {/* ==================== SUMMARY TAB ==================== */}
-          <TabsContent value="summary">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.15 }}
-              className="grid lg:grid-cols-2 gap-6"
-            >
-              <Card className="glass-card rounded-2xl overflow-hidden border-border/30 group">
-                <CardHeader className="border-b border-border/20 bg-gradient-to-r from-primary/[0.03] to-transparent pb-4">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <div className="w-8 h-8 rounded-lg gradient-brand flex items-center justify-center shadow-sm">
-                      <FileText className="h-4 w-4 text-white" />
-                    </div>
-                    PDF Document
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-0">
-                  <iframe
-                    src={documentFileUrl(id as string, user?.token)}
-                    className="w-full h-[500px] lg:h-[750px]"
-                    title="PDF"
-                  />
-                </CardContent>
-              </Card>
-
-              <Card className="glass-card rounded-2xl border-border/30 flex flex-col overflow-hidden">
-                <CardHeader className="border-b border-border/20 bg-gradient-to-r from-primary/[0.03] to-transparent pb-4">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <div className="w-8 h-8 rounded-lg gradient-brand flex items-center justify-center shadow-sm">
-                      <Sparkles className="h-4 w-4 text-white" />
-                    </div>
-                    AI Summary
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="flex-1 overflow-y-auto p-6 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/20 [&::-webkit-scrollbar-track]:bg-transparent">
-                  {doc.summary ? (
-                    <div className="prose prose-sm dark:prose-invert max-w-none prose-headings:text-foreground prose-p:text-foreground/80 prose-a:text-primary prose-strong:text-foreground">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {doc.summary}
-                      </ReactMarkdown>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center justify-center h-full text-center py-12">
-                      <div className="w-12 h-12 rounded-xl bg-muted/50 flex items-center justify-center mb-4">
-                        <Sparkles className="h-6 w-6 text-muted-foreground/50" />
+          {/* ——— Canvas + inline source ——— */}
+          <div className="py-6">
+            <div className={showSource ? "grid gap-6 lg:grid-cols-[minmax(0,1.05fr)_440px] lg:items-start" : "mx-auto max-w-[780px]"}>
+              <div className="min-w-0">
+                <AnimatePresence mode="wait">
+                  <motion.section key={mode} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }} className="min-w-0">
+                    {mode === "summary" && (
+                      <div>
+                        <div className={`${surface} mb-3 flex items-center justify-between px-4 py-3`}>
+                          <div className="flex items-center gap-2">{sectionTitle("Reading · summary")}</div>
+                          <span className="mono text-xs text-muted-foreground">
+                            {doc.summary ? `${doc.summary.split(/\s+/).length.toLocaleString()} words` : "—"}
+                          </span>
+                        </div>
+                        {doc.summary ? (
+                          <div className="rounded-3xl border border-border bg-card overflow-hidden">
+                            <SummaryReader summary={doc.summary} filename={doc.filename} createdAt={createdAt} flashcardCount={totalCards} quizCount={totalQuiz} />
+                          </div>
+                        ) : (
+                          emptyCard(Sparkles, "No summary yet", "Appears after processing — usually under a minute.")
+                        )}
                       </div>
-                      <p className="text-muted-foreground text-sm font-medium">
-                        No summary generated yet
-                      </p>
-                      <p className="text-muted-foreground/60 text-xs mt-1">
-                        AI summary will appear here once processed
-                      </p>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </motion.div>
-          </TabsContent>
+                    )}
 
-          {/* ==================== FLASHCARDS TAB ==================== */}
-          <TabsContent value="flashcards">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4 }}
-              className="space-y-6"
-            >
-              {doc.flashcards?.length > 0 && (
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/30 flex items-center justify-center">
-                      <BookOpen className="h-4 w-4 text-purple-600 dark:text-purple-400" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-foreground">Flashcards Review</p>
-                      <p className="text-xs text-muted-foreground">
-                        {flippedCount} / {doc.flashcards.length} reviewed this session
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="h-2 w-28 rounded-full bg-muted/60 overflow-hidden">
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${(flippedCount / doc.flashcards.length) * 100}%` }}
-                        transition={{ duration: 0.5, ease: "easeOut" }}
-                        className="h-full rounded-full bg-gradient-to-r from-purple-500 to-pink-400"
-                      />
-                    </div>
-                    <span className="text-xs font-bold text-muted-foreground min-w-[3rem] text-right">
-                      {Math.round((flippedCount / doc.flashcards.length) * 100)}%
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {doc.flashcards?.length > 0 ? (
-                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {doc.flashcards.map((card, i) => {
-                    const flipped = flippedFlashcards.has(i);
-                    return (
-                      <motion.div
-                        key={i}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.3, delay: i * 0.05 }}
-                      >
-                        <Card
-                          onClick={() => handleFlashcardFlip(i)}
-                          className={`glass-card rounded-2xl cursor-pointer transition-all duration-300 overflow-hidden group border-border/30 ${
-                            flipped
-                              ? "shadow-xl shadow-primary/5 ring-1 ring-primary/20"
-                              : "hover:shadow-lg hover:-translate-y-1"
-                          }`}
-                        >
-                          <div
-                            className={`h-1.5 w-full bg-gradient-to-r ${
-                              flipped ? "from-purple-500 to-pink-400" : "from-blue-500 to-cyan-400"
-                            }`}
-                          />
-                          <CardContent className="p-5 space-y-4">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] uppercase tracking-widest font-bold text-muted-foreground/60">
-                                {flipped ? "Definition" : "Concept"}
+                    {mode === "flashcards" && (
+                      <div>
+                        <div className={`${surface} mb-3 flex items-center justify-between px-4 py-3`}>
+                          <div className="flex items-center gap-2">{sectionTitle("Study · flashcards")}</div>
+                          <span className="mono text-xs text-muted-foreground">
+                            {totalCards ? `${focusedCard + 1} / ${totalCards}` : "0"} · {flippedCount} flipped
+                          </span>
+                        </div>
+                        {totalCards && fc ? (
+                          <div className="space-y-4">
+                            <div className="flex items-center gap-2">
+                              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                                <motion.div
+                                  initial={{ width: 0 }}
+                                  animate={{ width: `${((focusedCard + 1) / totalCards) * 100}%` }}
+                                  className="h-full rounded-full bg-primary"
+                                />
+                              </div>
+                              <span className="mono text-xs font-bold text-muted-foreground">
+                                {Math.round(((focusedCard + 1) / totalCards) * 100)}%
                               </span>
-                              <div
-                                className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors ${
-                                  flipped
-                                    ? "bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-400"
-                                    : "bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400"
-                                }`}
-                              >
-                                {flipped ? (
-                                  <ChevronRight className="h-3.5 w-3.5 rotate-180" />
-                                ) : (
-                                  <Zap className="h-3.5 w-3.5" />
-                                )}
+                            </div>
+                            <Card
+                              onClick={() => {
+                                setShowBack((v) => !v);
+                                handleFlipToggle(focusedCard);
+                              }}
+                              className="cursor-pointer overflow-hidden rounded-3xl border-border bg-card shadow-none transition-all hover:border-primary/30 hover:shadow-[0_16px_40px_-24px_rgb(0_0_0/0.2)]"
+                            >
+                              <div className={`h-1 w-full ${showBack ? "bg-warning" : "bg-primary"}`} />
+                              <CardContent className="p-6 sm:p-8">
+                                <div className="flex items-center justify-between">
+                                  <span className="mono inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                                    <BookOpen className="h-3 w-3 text-primary" />
+                                    {showBack ? "Definition · grounded" : "Concept · grounded"}
+                                  </span>
+                                  <span className={cn("inline-flex h-7 w-7 items-center justify-center rounded-full border", showBack ? "border-warning/30 bg-warning/10 text-warning" : "bg-muted text-muted-foreground")}>
+                                    {showBack ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                                  </span>
+                                </div>
+                                <p className="mt-4 text-xl font-semibold leading-snug sm:text-2xl" style={{ fontFamily: "var(--font-display)" }}>
+                                  {showBack ? fc.back : fc.front}
+                                </p>
+                                <p className="mt-4 text-center text-xs text-muted-foreground/70">
+                                  {showBack ? "Click to hide" : "Click to reveal · Grounded to your doc"}
+                                </p>
+                              </CardContent>
+                            </Card>
+                            <div className="flex items-center justify-between gap-2">
+                              <Button variant="outline" size="sm" className="whitespace-nowrap rounded-lg" disabled={focusedCard === 0} onClick={() => { setFocusedCard((n) => Math.max(0, n - 1)); setShowBack(false); }}>
+                                <ChevronLeft className="h-4 w-4" /> Prev
+                              </Button>
+                              <div className="flex min-w-0 items-center gap-1 overflow-hidden">
+                                {doc.flashcards.slice(0, 7).map((_, i) => (
+                                  <span key={i} className={`h-1.5 shrink-0 rounded-full transition-all ${i === focusedCard ? "w-6 bg-primary" : i < focusedCard ? "w-3 bg-primary/40" : "w-2 bg-muted-foreground/20"}`} />
+                                ))}
+                                {totalCards > 7 && <span className="mono ml-1 shrink-0 text-xs text-muted-foreground">+{totalCards - 7}</span>}
+                              </div>
+                              <Button variant="outline" size="sm" className="whitespace-nowrap rounded-lg" disabled={focusedCard >= totalCards - 1} onClick={() => { setFocusedCard((n) => Math.min(totalCards - 1, n + 1)); setShowBack(false); }}>
+                                Next <ChevronRight className="h-4 w-4" />
+                              </Button>
+                            </div>
+                            <details className={`${surface} p-3`}>
+                              <summary className="mono cursor-pointer text-xs font-semibold text-muted-foreground">All cards — quick jump</summary>
+                              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                {doc.flashcards.map((c, i) => (
+                                  <button
+                                    key={i}
+                                    onClick={() => { setFocusedCard(i); setShowBack(false); }}
+                                    className={cn("cursor-pointer rounded-xl border p-2.5 text-left transition-colors", i === focusedCard ? "border-primary bg-primary/10" : "border-border bg-background hover:bg-secondary")}
+                                  >
+                                    <span className="line-clamp-2 text-sm font-medium leading-snug">{c.front}</span>
+                                    <span className="mono text-[11px] text-muted-foreground">{flipped.has(i) ? "revealed" : "new"}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            </details>
+                          </div>
+                        ) : (
+                          emptyCard(BookOpen, "No flashcards yet", "Grounded generation pending.")
+                        )}
+                      </div>
+                    )}
+
+                    {mode === "quiz" && (
+                      <div>
+                        <div className={`${surface} mb-3 flex flex-wrap items-center justify-between gap-2 px-4 py-3`}>
+                          <div className="flex items-center gap-2">{sectionTitle("Study · quiz")}</div>
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/8 px-2.5 py-1 mono text-xs font-bold text-primary">
+                            <Target className="h-3 w-3" /> {score()} / {totalQuiz}
+                            {savingAttempt && <Loader2 className="ml-1 h-3 w-3 animate-spin" />}
+                          </span>
+                        </div>
+                        {quizAttempt && (
+                          <div className="mb-4 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-3">
+                            <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-700">
+                              <CheckCircle2 className="h-4 w-4" /> Completed · {quizAttempt.score}/{quizAttempt.totalQuestions}
+                              <span className="ml-auto mono text-xs font-normal opacity-70">{new Date(quizAttempt.completedAt).toLocaleDateString()}</span>
+                            </p>
+                          </div>
+                        )}
+                        {totalQuiz ? (
+                          <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                              <span className="mono text-xs font-bold uppercase tracking-widest text-muted-foreground">Q {quizIndex + 1} / {totalQuiz}</span>
+                              <div className="flex items-center gap-1">
+                                {doc.quizzes.map((_, i) => {
+                                  const a = selectedQuiz[i];
+                                  return <span key={i} className={`h-1.5 w-4 rounded-full ${i === quizIndex ? "bg-primary" : a ? (a.correct ? "bg-success" : "bg-destructive") : "bg-muted"}`} />;
+                                })}
                               </div>
                             </div>
-
-                            <p className="font-semibold text-base text-foreground leading-relaxed">
-                              {card.front}
-                            </p>
-
-                            <AnimatePresence>
-                              {flipped && (
-                                <motion.div
-                                  initial={{ opacity: 0, height: 0 }}
-                                  animate={{ opacity: 1, height: "auto" }}
-                                  exit={{ opacity: 0, height: 0 }}
-                                  transition={{ duration: 0.25, ease: "easeInOut" }}
-                                  className="overflow-hidden"
-                                >
-                                  <div className="pt-3 border-t border-border/20">
-                                    <p className="text-sm text-foreground/70 leading-relaxed">
-                                      {card.back}
+                            {(() => {
+                              const q = doc.quizzes[quizIndex];
+                              const ans = selectedQuiz[quizIndex];
+                              const disabled = !!ans || !!quizAttempt;
+                              return (
+                                <Card key={quizIndex} className="overflow-hidden rounded-3xl border-border bg-card shadow-none">
+                                  <div className={`h-1 w-full ${ans ? (ans.correct ? "bg-success" : "bg-destructive") : "bg-primary"}`} />
+                                  <CardContent className="p-5">
+                                    <p className="text-base font-semibold leading-snug" style={{ fontFamily: "var(--font-display)" }}>
+                                      {q.question}
                                     </p>
-                                  </div>
-                                </motion.div>
-                              )}
-                            </AnimatePresence>
-
-                            <p className="text-[10px] text-muted-foreground/40 text-center pt-1">
-                              {flipped ? "Click to hide" : "Click to reveal"}
-                            </p>
-                          </CardContent>
-                        </Card>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <Card className="glass-card rounded-2xl border-border/30">
-                  <CardContent className="flex flex-col items-center justify-center py-16">
-                    <div className="w-14 h-14 rounded-xl bg-muted/50 flex items-center justify-center mb-4">
-                      <BookOpen className="h-7 w-7 text-muted-foreground/50" />
-                    </div>
-                    <p className="text-muted-foreground font-medium">No flashcards yet</p>
-                    <p className="text-muted-foreground/60 text-xs mt-1">
-                      Flashcards will be generated after processing
-                    </p>
-                  </CardContent>
-                </Card>
-              )}
-            </motion.div>
-          </TabsContent>
-
-          {/* ==================== QUIZ TAB ==================== */}
-          <TabsContent value="quiz">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4 }}
-              className="space-y-6"
-            >
-              {quizAttempt && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="rounded-2xl bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-950/30 dark:to-emerald-950/30 border border-green-200 dark:border-green-800/30 p-6"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-xl bg-green-100 dark:bg-green-900/40 flex items-center justify-center">
-                        <CheckCircle2 className="h-6 w-6 text-green-600 dark:text-green-400" />
+                                    <div className="mt-4 space-y-2">
+                                      {q.options.map((opt, oi) => {
+                                        const isSel = ans?.selected === oi;
+                                        const isCorrect = oi === q.correctAnswer;
+                                        let cls = "border-border bg-background hover:bg-secondary";
+                                        let badge = "bg-muted text-muted-foreground";
+                                        if (disabled) {
+                                          if (isCorrect) {
+                                            cls = "border-success/40 bg-success/10";
+                                            badge = "bg-success text-emerald-50";
+                                          } else if (isSel) {
+                                            cls = "border-destructive/40 bg-destructive/10";
+                                            badge = "bg-destructive text-red-50";
+                                          } else {
+                                            cls = "border-border bg-background opacity-60";
+                                          }
+                                        }
+                                        return (
+                                          <button
+                                            key={oi}
+                                            disabled={disabled}
+                                            onClick={() => handleQuizSelect(quizIndex, oi)}
+                                            className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${cls} ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}
+                                          >
+                                            <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg mono text-xs font-bold ${badge}`}>
+                                              {String.fromCharCode(65 + oi)}
+                                            </span>
+                                            <span className="flex-1 text-sm leading-snug">{opt}</span>
+                                            {disabled && isCorrect && <CheckCircle2 className="h-4 w-4 text-emerald-600" />}
+                                            {disabled && isSel && !isCorrect && <XCircle className="h-4 w-4 text-red-600" />}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                    {ans && (
+                                      <p className={`mt-3 rounded-lg border px-3 py-2 text-xs font-medium ${ans.correct ? "border-success/20 bg-success/10 text-emerald-700" : "border-warning/20 bg-warning/10 text-amber-700"}`}>
+                                        {ans.correct ? "Correct — grounded to your doc." : `Answer ${String.fromCharCode(65 + q.correctAnswer)} is correct.`}
+                                      </p>
+                                    )}
+                                  </CardContent>
+                                </Card>
+                              );
+                            })()}
+                            <div className="flex items-center justify-between">
+                              <Button variant="outline" size="sm" className="rounded-lg" disabled={quizIndex === 0} onClick={() => setQuizIndex((n) => Math.max(0, n - 1))}>
+                                <ChevronLeft className="h-4 w-4" /> Prev
+                              </Button>
+                              <span className="mono text-xs text-muted-foreground">{Object.keys(selectedQuiz).length}/{totalQuiz} answered</span>
+                              <Button variant="outline" size="sm" className="rounded-lg" disabled={quizIndex >= totalQuiz - 1} onClick={() => setQuizIndex((n) => Math.min(totalQuiz - 1, n + 1))}>
+                                Next <ChevronRight className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          emptyCard(Layers, "No quiz yet", "Grounded generation pending.")
+                        )}
                       </div>
+                    )}
+
+                    {mode === "review" && (
                       <div>
-                        <p className="font-bold text-foreground text-lg">Quiz Completed</p>
-                        <p className="text-sm text-muted-foreground">
-                          Completed on{" "}
-                          {new Date(quizAttempt.completedAt).toLocaleDateString("en-US", {
-                            weekday: "short",
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                          })}
-                        </p>
+                        <div className={`${surface} mb-3 px-4 py-3`}>{sectionTitle("Review · spaced")}</div>
+                        {reviewLoading ? (
+                          <Card className="rounded-3xl border-border bg-card shadow-none">
+                            <CardContent className="flex justify-center py-10">
+                              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                            </CardContent>
+                          </Card>
+                        ) : dueCards.length ? (
+                          <div className="rounded-3xl border border-border bg-card overflow-hidden">
+                            <ReviewSession cards={dueCards} onComplete={refreshDueCards} />
+                          </div>
+                        ) : (
+                          emptyCard(CalendarClock, "All caught up", "No due cards.")
+                        )}
                       </div>
-                    </div>
-                    <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-green-100 dark:bg-green-900/40">
-                      <Award className="h-5 w-5 text-green-600 dark:text-green-400" />
-                      <span className="text-xl font-bold text-green-600 dark:text-green-400">
-                        {quizAttempt.score}/{quizAttempt.totalQuestions}
-                      </span>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
+                    )}
 
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/30 flex items-center justify-center">
-                    <BrainCircuit className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold text-foreground">Quiz Questions</p>
-                    <p className="text-xs text-muted-foreground">Answer all to complete</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/5 border border-primary/20">
-                  <Zap className="h-4 w-4 text-primary" />
-                  <span className="text-sm font-bold text-primary">
-                    {calculateScore()} / {doc.quizzes?.length || 0}
-                  </span>
-                  {savingAttempt && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground ml-1" />}
-                </div>
+                    {mode === "teach" && (
+                      <div>
+                        <div className={`${surface} mb-3 px-4 py-3`}>{sectionTitle("Teach · Feynman")}</div>
+                        <div className="rounded-3xl border border-border bg-card overflow-hidden">
+                          <FeynmanMode documentId={id as string} />
+                        </div>
+                      </div>
+                    )}
+
+                    {mode === "adaptive" && (
+                      <div>
+                        <div className={`${surface} mb-3 px-4 py-3`}>{sectionTitle("AI tutor · conversation")}</div>
+                        <div className="rounded-3xl border border-border bg-card overflow-hidden">
+                          <AdaptiveQuiz documentId={id as string} />
+                        </div>
+                      </div>
+                    )}
+
+                    {mode === "3d" && (
+                      <div>
+                        <div className={`${surface} mb-3 px-4 py-3`}>{sectionTitle("Explore · 3D model")}</div>
+                        {matchedModel ? (
+                          <ThreeDExplorer modelId={matchedModel.id} />
+                        ) : (
+                          emptyCard(
+                            FolderOpen,
+                            "No 3D model for this topic yet",
+                            "We matched your document against the available 3D models. Add a matching model to modelMetadata.ts to explore this subject in 3D.",
+                          )
+                        )}
+                      </div>
+                    )}
+                  </motion.section>
+                </AnimatePresence>
               </div>
 
-              {doc.quizzes?.length > 0 ? (
-                <div className="space-y-5">
-                  {doc.quizzes.map((quiz, i) => {
-                    const answer = selectedQuiz[i];
-                    const answered = !!answer;
-                    const isAttempted = !!quizAttempt;
-
-                    return (
-                      <motion.div
-                        key={i}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.3, delay: i * 0.05 }}
-                      >
-                        <Card
-                          className={`glass-card rounded-2xl border-border/30 overflow-hidden transition-all duration-300 ${
-                            answered
-                              ? answer.correct
-                                ? "ring-1 ring-green-500/30 shadow-lg shadow-green-500/5"
-                                : "ring-1 ring-red-500/30 shadow-lg shadow-red-500/5"
-                              : "hover:shadow-md"
-                          }`}
+              {/* ——— Inline source ——— */}
+              <AnimatePresence>
+                {showSource && (
+                  <motion.div
+                    initial={{ opacity: 0, x: 12 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 12 }}
+                    transition={{ duration: 0.22, ease: "easeOut" }}
+                    className="min-w-0 lg:sticky lg:top-[180px] lg:self-start"
+                  >
+                    <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-[0_20px_48px_-28px_rgb(0_0_0/0.3)]">
+                      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+                        <div className="min-w-0">
+                          <p className="mono text-[11px] font-bold uppercase tracking-widest text-primary">Source · inline</p>
+                          <p className="truncate text-xs font-semibold leading-tight">{doc.filename}</p>
+                        </div>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 rounded-lg" onClick={() => setShowSource(false)} aria-label="Close source">
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                      <div className="flex items-center gap-2 border-b border-border bg-muted/30 px-3 py-2.5">
+                        <a
+                          href={`${API_BASE}/content/documents/${id}/file?token=${encodeURIComponent(user?.token || "")}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold hover:bg-secondary"
                         >
-                          <div
-                            className={`h-1 w-full ${
-                              answered
-                                ? answer.correct
-                                  ? "bg-gradient-to-r from-green-400 to-emerald-400"
-                                  : "bg-gradient-to-r from-red-400 to-rose-400"
-                                : "bg-gradient-to-r from-blue-400 to-cyan-400"
-                            }`}
-                          />
-                          <CardContent className="p-5 space-y-4">
-                            <div className="flex items-start gap-3">
-                              <div
-                                className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 ${
-                                  answered
-                                    ? answer.correct
-                                      ? "bg-green-100 dark:bg-green-900/40 text-green-600 dark:text-green-400"
-                                      : "bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400"
-                                    : "bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400"
-                                }`}
-                              >
-                                {i + 1}
-                              </div>
-                              <p className="font-semibold text-base text-foreground leading-relaxed pt-0.5">
-                                {quiz.question}
-                              </p>
-                            </div>
-
-                            <div className="space-y-2 pl-11">
-                              {quiz.options.map((option, index) => {
-                                const isSelected = answer?.selected === index;
-                                const isCorrect = index === quiz.correctAnswer;
-                                const disabled = answered || isAttempted;
-
-                                let optionStyle =
-                                  "border-border/30 bg-background/50 hover:bg-accent/10 hover:border-accent/30";
-                                let indicator = null;
-
-                                if (disabled) {
-                                  if (isCorrect) {
-                                    optionStyle =
-                                      "border-green-400/60 bg-green-50/80 dark:bg-green-900/20 dark:border-green-700/50 shadow-sm";
-                                    indicator = (
-                                      <div className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center">
-                                        <CheckCircle2 className="h-3 w-3 text-white" />
-                                      </div>
-                                    );
-                                  } else if (isSelected && !isCorrect) {
-                                    optionStyle =
-                                      "border-red-400/60 bg-red-50/80 dark:bg-red-900/20 dark:border-red-700/50 shadow-sm";
-                                    indicator = (
-                                      <div className="w-5 h-5 rounded-full bg-red-500 flex items-center justify-center">
-                                        <XCircle className="h-3 w-3 text-white" />
-                                      </div>
-                                    );
-                                  } else {
-                                    optionStyle = "border-border/20 bg-muted/20 opacity-60";
-                                  }
-                                }
-
-                                return (
-                                  <div
-                                    key={index}
-                                    onClick={() => !disabled && handleQuizSelect(i, index)}
-                                    className={`flex items-center gap-3 p-3 rounded-xl border transition-all duration-200 cursor-pointer ${optionStyle} ${!disabled ? "active:scale-[0.99]" : "cursor-not-allowed"}`}
-                                  >
-                                    <div
-                                      className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${
-                                        disabled && isCorrect
-                                          ? "bg-green-200 dark:bg-green-800/60 text-green-700 dark:text-green-300"
-                                          : disabled && isSelected && !isCorrect
-                                            ? "bg-red-200 dark:bg-red-800/60 text-red-700 dark:text-red-300"
-                                            : "bg-muted/40 text-muted-foreground"
-                                      }`}
-                                    >
-                                      {String.fromCharCode(65 + index)}
-                                    </div>
-                                    <span
-                                      className={`text-sm flex-1 ${
-                                        disabled && isCorrect
-                                          ? "text-green-700 dark:text-green-300 font-medium"
-                                          : disabled && isSelected && !isCorrect
-                                            ? "text-red-700 dark:text-red-300 font-medium"
-                                            : "text-foreground/80"
-                                      }`}
-                                    >
-                                      {option}
-                                    </span>
-                                    {indicator}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </CardContent>
-                        </Card>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <Card className="glass-card rounded-2xl border-border/30">
-                  <CardContent className="flex flex-col items-center justify-center py-16">
-                    <div className="w-14 h-14 rounded-xl bg-muted/50 flex items-center justify-center mb-4">
-                      <LayoutDashboard className="h-7 w-7 text-muted-foreground/50" />
+                          <ExternalLink className="h-3.5 w-3.5" /> Open
+                        </a>
+                        <a
+                          href={`${API_BASE}/content/documents/${id}/file?token=${encodeURIComponent(user?.token || "")}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground"
+                        >
+                          <Download className="h-3.5 w-3.5" /> Download
+                        </a>
+                      </div>
+                      <div>
+                        <DocumentViewer documentId={id as string} filename={doc.filename} token={user?.token} fileMimeType={doc.fileMimeType} />
+                      </div>
                     </div>
-                    <p className="text-muted-foreground font-medium">No quiz questions yet</p>
-                    <p className="text-muted-foreground/60 text-xs mt-1">
-                      Quiz will be generated after processing
-                    </p>
-                  </CardContent>
-                </Card>
-              )}
-            </motion.div>
-          </TabsContent>
-        </Tabs>
-      </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+      </main>
     </DashboardShell>
   );
 }

@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   Loader2,
   FileQuestion,
+  Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,6 +39,7 @@ export default function DocumentsPage() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -63,8 +65,10 @@ export default function DocumentsPage() {
     fetchDocuments();
   }, [user, authLoading, router]);
 
-  const filteredDocs = documents.filter((doc) =>
-    doc.filename?.toLowerCase().includes(searchQuery.toLowerCase()),
+  const filteredDocs = documents.filter(
+    (doc) =>
+      doc.filename?.toLowerCase().includes(searchQuery.toLowerCase()) &&
+      (statusFilter === "all" || doc.status === statusFilter),
   );
 
   const totalQuizzes = documents.reduce((sum, d) => sum + (d.quizzes?.length || 0), 0);
@@ -73,51 +77,78 @@ export default function DocumentsPage() {
     0,
   );
 
+  const counts = {
+    all: documents.length,
+    completed: documents.filter((d) => d.status === "completed").length,
+    processing: documents.filter((d) => d.status === "processing").length,
+  };
+
   return (
     <DashboardShell>
-      <main className="bg-aurora min-h-full">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <main className="min-h-full bg-background">
+        <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
           {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h1 className="text-3xl font-extrabold text-foreground tracking-tight">
+              <h1 className="text-3xl font-bold tracking-tight text-foreground">
                 My Library
               </h1>
-              <p className="text-muted-foreground mt-1">
+              <p className="mt-1 text-muted-foreground">
                 {documents.length} documents &middot; {totalQuizzes} quiz questions
                 &middot; {totalFlashcards} flashcards
               </p>
             </div>
-            <Button
-              variant="premium"
-              className="gap-2 rounded-xl"
-              onClick={() => router.push("/dashboard")}
-            >
+            <Button className="gap-2" onClick={() => router.push("/dashboard")}>
               <Plus className="h-4 w-4" />
               Upload Document
             </Button>
           </div>
 
-          {/* Search */}
-          <div className="relative max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search documents..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 h-11 rounded-xl bg-background/60 border-border/40 shadow-sm focus-visible:ring-2 focus-visible:ring-primary/20"
-            />
+          {/* Search + filters */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative w-full max-w-sm">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Search documents..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="h-10 rounded-lg bg-background pl-9 focus-visible:ring-2 focus-visible:ring-primary/20"
+              />
+            </div>
+            <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1">
+              {[
+                { key: "all", label: "All" },
+                { key: "completed", label: "Ready" },
+                { key: "processing", label: "Processing" },
+              ].map((f) => (
+                <button
+                  key={f.key}
+                  onClick={() => setStatusFilter(f.key)}
+                  className={cn(
+                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                    statusFilter === f.key
+                      ? "bg-primary/8 text-primary"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {f.label}
+                  <span className="ml-1.5 text-muted-foreground/70">
+                    {counts[f.key as keyof typeof counts]}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Content */}
           {isLoading ? (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {Array.from({ length: 6 }).map((_, i) => (
                 <Skeleton key={i} className="h-44 rounded-2xl" />
               ))}
             </div>
           ) : filteredDocs.length > 0 ? (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {filteredDocs.map((doc, i) => {
                 const status = doc.status || "uploaded";
                 return (
@@ -127,20 +158,20 @@ export default function DocumentsPage() {
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: i * 0.04 }}
                     onClick={() => router.push(`/documents/${doc._id}`)}
-                    className="group glass-card rounded-2xl p-5 cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
+                    className="group cursor-pointer rounded-2xl border border-border bg-card p-5 transition-all duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-[0_12px_28px_-20px_rgb(0_0_0/0.25)]"
                   >
-                    <div className="flex items-start justify-between mb-4">
-                      <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/40 flex items-center justify-center group-hover:scale-105 transition-transform">
-                        <FileText className="h-6 w-6 text-blue-500" />
+                    <div className="mb-4 flex items-start justify-between">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/8 text-primary transition-transform group-hover:scale-105">
+                        <FileText className="h-6 w-6" />
                       </div>
                       <span
                         className={cn(
-                          "flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold",
+                          "flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold",
                           status === "completed"
-                            ? "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300"
+                            ? "bg-emerald-500/10 text-emerald-700"
                             : status === "processing"
-                              ? "bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300"
-                              : "bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300",
+                              ? "bg-amber-500/10 text-amber-700"
+                              : "bg-red-500/10 text-red-700",
                         )}
                       >
                         {status === "completed" ? (
@@ -152,11 +183,11 @@ export default function DocumentsPage() {
                       </span>
                     </div>
 
-                    <h3 className="font-semibold truncate text-foreground">
+                    <h3 className="truncate text-sm font-semibold text-foreground">
                       {doc.filename}
                     </h3>
 
-                    <div className="flex items-center gap-4 text-xs text-muted-foreground mt-3">
+                    <div className="mt-3 flex items-center gap-4 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1">
                         <Target className="h-3 w-3" />
                         {doc.quizzes?.length || 0} quiz
@@ -175,8 +206,8 @@ export default function DocumentsPage() {
               })}
             </div>
           ) : (
-            <div className="text-center py-20 rounded-3xl border border-dashed border-border/60">
-              <div className="w-16 h-16 mx-auto rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
+            <div className="rounded-3xl border border-dashed border-border py-20 text-center">
+              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-muted/50">
                 {searchQuery ? (
                   <FileQuestion className="h-8 w-8 text-muted-foreground/60" />
                 ) : (
@@ -184,18 +215,17 @@ export default function DocumentsPage() {
                 )}
               </div>
               <h3 className="text-xl font-semibold text-foreground">
-                {searchQuery ? "No matching documents" : "No documents yet"}
+                {searchQuery || statusFilter !== "all"
+                  ? "No matching documents"
+                  : "No documents yet"}
               </h3>
-              <p className="text-sm text-muted-foreground mt-1">
-                {searchQuery
-                  ? "Try a different search term"
+              <p className="mt-1 text-sm text-muted-foreground">
+                {searchQuery || statusFilter !== "all"
+                  ? "Try a different search or filter"
                   : "Upload your first document to start learning with AI"}
               </p>
-              <Button
-                className="mt-6 gap-2"
-                onClick={() => router.push("/dashboard")}
-              >
-                <Plus className="h-4 w-4" />
+              <Button className="mt-6 gap-2" onClick={() => router.push("/dashboard")}>
+                <Upload className="h-4 w-4" />
                 Upload Document
               </Button>
             </div>

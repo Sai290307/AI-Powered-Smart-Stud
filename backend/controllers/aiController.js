@@ -27,5 +27,46 @@ const triggerAI = async (req, res, next) => {
   }
 };
 
-module.exports = { triggerAI };
+const { gradeExplanation } = require('../services/feynmanService');
+const { generateNextQuestion } = require('../services/adaptiveQuizService');
+
+// @desc    Feynman Technique teaching - grade user explanation
+// @route   POST /api/ai/feynman
+// @access  Private
+const feynmanTeaching = async (req, res, next) => {
+  try {
+    const { documentId, explanation } = req.body;
+    const userId = req.user?._id;
+
+    if (!documentId || !explanation || !explanation.trim()) {
+      return next(new ErrorResponse('documentId and explanation are required', 400));
+    }
+
+    const result = await gradeExplanation(userId, documentId, explanation.trim());
+    res.json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Adaptive conversational quiz - next question
+// @route   POST /api/ai/adaptive-quiz
+// @access  Private
+const adaptiveQuiz = async (req, res, next) => {
+  try {
+    const { documentId, history, difficulty } = req.body;
+    const userId = req.user?._id;
+
+    if (!documentId) {
+      return next(new ErrorResponse('documentId is required', 400));
+    }
+
+    const result = await generateNextQuestion(userId, documentId, history, difficulty);
+    res.json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = { triggerAI, feynmanTeaching, adaptiveQuiz };
 

@@ -4,14 +4,18 @@
  * @returns {string} - Normalized text
  */
 const normalizeWhitespace = (text) => {
-  // Replace all whitespace sequences with single space
-  let normalized = text.replace(/[\s​]+/g, ' ');
+  // Replace tabs and special whitespace with a single space
+  let normalized = text.replace(/[\t\u000B\u000C ]+/g, ' ');
 
-  // Remove special unicode characters
-  normalized = normalized.replace(/[^\x09\x0A\x0D\x20-\x7E -ÿ]/g, '');
+  // Preserve paragraph breaks but collapse runs of blank lines
+  normalized = normalized.replace(/[ \t]+$/gm, '');
+  normalized = normalized.replace(/\n{3,}/g, '\n\n');
 
-  // Normalize newlines
-  normalized = normalized.replace(/(.)/g, '$1\n');
+  // Normalize CRLF / CR to LF
+  normalized = normalized.replace(/\r\n?/g, '\n');
+
+  // Remove special unicode characters outside printable + latin-1 range
+  normalized = normalized.replace(/[^\x09\x0A\x0D\x20-\x7E\u00A0-\u00FF]/g, '');
 
   return normalized.trim();
 };

@@ -126,13 +126,13 @@ export default function GameHubPage() {
         )}
       </AnimatePresence>
 
-      <main className="bg-aurora min-h-full">
+      <main className="min-h-full bg-background">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
         {/* Hero Section - Level & XP */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="glass-card rounded-3xl p-8 bg-gradient-to-br from-blue-600/5 via-cyan-500/5 to-purple-600/5"
+          className="rounded-3xl border border-border bg-card p-8"
         >
           <div className="flex flex-col lg:flex-row items-center gap-8">
             {/* Level Circle */}
@@ -212,7 +212,7 @@ export default function GameHubPage() {
                       width: `${gamification.xpProgress.progress * 100}%`,
                     }}
                     transition={{ duration: 1, ease: "easeOut" }}
-                    className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400"
+                    className="h-full rounded-full bg-primary"
                   />
                 </div>
               </div>
@@ -501,7 +501,7 @@ export default function GameHubPage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.25 }}
             >
-              <Card className="rounded-2xl shadow-sm bg-gradient-to-br from-primary/5 to-purple-500/5">
+              <Card className="rounded-2xl shadow-sm bg-primary/5">
                 <CardContent className="p-5">
                   <h3 className="font-semibold text-foreground text-sm flex items-center gap-2 mb-4">
                     <Crown className="h-4 w-4 text-yellow-500" />

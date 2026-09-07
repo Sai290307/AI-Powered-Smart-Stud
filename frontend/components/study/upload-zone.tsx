@@ -1,36 +1,59 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card } from "@/components/ui/card";
 import {
-  Plus,
+  UploadCloud,
   Link as LinkIcon,
+  File as FileIcon,
   FileText,
-  Send,
+  Youtube,
   Loader2,
-  X,
+X,
   AlertCircle,
+  CheckCircle2,
+  Sparkles,
+  ArrowRight,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { recordAction } from "@/lib/gamification";
 import { API_BASE } from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+const ACCEPT = ".pdf,.docx,.txt";
+const MAX_MB = 10;
+
+const FORMATS = [
+  { label: "PDF", icon: FileText },
+  { label: "DOCX", icon: FileText },
+  { label: "TXT", icon: FileText },
+];
+
+function formatSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export function UploadZone() {
+  const [mode, setMode] = useState<"file" | "link">("file");
   const [input, setInput] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+  const [isDragging, setIsDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const { user } = useAuth();
 
   const handleUpload = async () => {
     // Validation
     if (!input && !selectedFile) {
-      setErrorMsg("Please provide a file or video link");
+      setErrorMsg(
+        mode === "file" ? "Choose a file to analyze" : "Paste a link to analyze",
+      );
       return;
     }
 
@@ -68,7 +91,7 @@ export function UploadZone() {
       const data = await response.json();
 
       if (response.ok && data.success) {
-        setSuccessMsg("File analyzed successfully! Redirecting...");
+        setSuccessMsg("Analyzed successfully. Preparing your study workspace…");
         // Award XP for document upload
         try {
           await recordAction(user.token, "DOCUMENT_UPLOAD");
@@ -99,8 +122,7 @@ export function UploadZone() {
           errorMessage = "Authentication required. Please log in again.";
           router.push("/login");
         } else if (response.status === 413) {
-          errorMessage =
-            "File too large. Please upload a file smaller than 10MB.";
+          errorMessage = `File too large. Please upload a file smaller than ${MAX_MB}MB.`;
         }
 
         setErrorMsg(errorMessage);
@@ -115,34 +137,37 @@ export function UploadZone() {
     }
   };
 
+  const setFile = (file: File) => {
+    const validTypes = [
+      "application/pdf",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "text/plain",
+    ];
+    if (!validTypes.includes(file.type)) {
+      setErrorMsg("Invalid file type. Please upload PDF, DOCX, or TXT files only.");
+      return;
+    }
+    if (file.size > MAX_MB * 1024 * 1024) {
+      setErrorMsg(`File too large. Maximum file size is ${MAX_MB}MB.`);
+      return;
+    }
+    setSelectedFile(file);
+    setErrorMsg("");
+    setSuccessMsg("");
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-
-      // Validate file type
-      const validTypes = [
-        "application/pdf",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "text/plain",
-      ];
-      if (!validTypes.includes(file.type)) {
-        setErrorMsg(
-          "Invalid file type. Please upload PDF, DOCX, or TXT files only.",
-        );
-        return;
-      }
-
-      // Validate file size (10MB limit)
-      if (file.size > 10 * 1024 * 1024) {
-        setErrorMsg("File too large. Maximum file size is 10MB.");
-        return;
-      }
-
-      setSelectedFile(file);
-      setErrorMsg("");
-      setSuccessMsg("");
+      setFile(e.target.files[0]);
     }
   };
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) setFile(file);
+  }, []);
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !isProcessing) {
@@ -150,47 +175,154 @@ export function UploadZone() {
     }
   };
 
+  const canSubmit = (mode === "file" && !!selectedFile) || (mode === "link" && input.trim().length > 0);
+
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-4">
+    <div className="w-full space-y-3">
+      {/* Status banners */}
       {errorMsg && (
-        <div className="rounded-lg bg-red-50 border border-red-200 text-red-600 p-3 text-sm text-center flex items-center justify-center gap-2">
+        <div className="flex items-center justify-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm text-destructive animate-in fade-in slide-in-from-top-1">
           <AlertCircle className="h-4 w-4 shrink-0" />
-          {errorMsg}
+          <span className="text-center">{errorMsg}</span>
         </div>
       )}
       {successMsg && (
-        <div className="rounded-lg bg-green-50 border border-green-200 text-green-600 p-3 text-sm text-center flex items-center justify-center gap-2">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          {successMsg}
+        <div className="flex items-center justify-center gap-2 rounded-xl border border-emerald-300/40 bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-600 animate-in fade-in slide-in-from-top-1 dark:border-emerald-400/20 dark:text-emerald-400">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span className="text-center">{successMsg}</span>
         </div>
       )}
 
-      <Card className="p-1 glass-card border-primary/10 shadow-2xl rounded-3xl overflow-hidden">
-        <div className="flex flex-col md:flex-row items-center gap-2 p-2">
-          <div className="flex-1 flex items-center gap-3 px-4 min-h-14 w-full">
-            {selectedFile ? (
-              <div className="flex items-center gap-2 bg-primary/10 text-primary px-3 py-1.5 rounded-xl animate-in zoom-in-95">
-                <FileText className="h-4 w-4" />
-                <span className="text-sm font-bold truncate max-w-[150px]">
-                  {selectedFile.name}
-                </span>
-                <button
-                  onClick={() => {
-                    setSelectedFile(null);
-                    setErrorMsg("");
-                  }}
-                  className="hover:text-destructive"
-                  disabled={isProcessing}
-                >
-                  <X className="h-4 w-4" />
-                </button>
+      {/* Mode switch */}
+      <div className="flex w-fit items-center gap-0.5 rounded-xl border border-border bg-background p-1">
+        <button
+          type="button"
+          onClick={() => {
+            setMode("file");
+            setErrorMsg("");
+            setSuccessMsg("");
+          }}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+            mode === "file"
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <UploadCloud className="h-3.5 w-3.5" />
+          Upload file
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMode("link");
+            setErrorMsg("");
+            setSuccessMsg("");
+          }}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+            mode === "link"
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <Youtube className="h-3.5 w-3.5" />
+          Paste link
+        </button>
+      </div>
+
+      {mode === "file" ? (
+        /* Dropzone */
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!isProcessing) setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
+          onClick={() => !isProcessing && inputRef.current?.click()}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if ((e.key === "Enter" || e.key === " ") && !isProcessing) {
+              inputRef.current?.click();
+            }
+          }}
+          aria-label="Upload a document"
+          className={cn(
+            "group relative cursor-pointer rounded-2xl border-2 border-dashed px-6 py-8 text-center transition-all duration-200",
+            isDragging
+              ? "border-primary bg-primary/[0.06]"
+              : "border-border bg-background hover:border-primary/50 hover:bg-secondary/40",
+          )}
+        >
+          {/* Hidden input */}
+          <input
+            ref={inputRef}
+            type="file"
+            className="hidden"
+            accept={ACCEPT}
+            onChange={handleFileChange}
+            disabled={isProcessing}
+          />
+
+          {/* Selected file state */}
+          {selectedFile ? (
+            <div className="flex flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
+              <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                <FileIcon className="h-6 w-6" />
+              </span>
+              <div className="max-w-full">
+                <p className="truncate text-sm font-semibold">{selectedFile.name}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{formatSize(selectedFile.size)}</p>
               </div>
-            ) : (
-              <LinkIcon className="h-5 w-5 text-muted-foreground shrink-0" />
-            )}
-            <Input
-              placeholder="Paste a video link or type a topic..."
-              className="border-none bg-transparent shadow-none focus-visible:ring-0 text-lg h-full"
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (inputRef.current) inputRef.current.value = "";
+                  setSelectedFile(null);
+                  setErrorMsg("");
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-destructive/40 hover:text-destructive cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+                Remove
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-3">
+              <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-secondary/60 text-primary transition-transform group-hover:-translate-y-0.5">
+                <UploadCloud className="h-7 w-7" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold">
+                  <span className="text-primary">Browse files</span> or drag & drop
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">PDF, DOCX, or TXT · up to {MAX_MB} MB</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {FORMATS.map((f) => (
+                  <span
+                    key={f.label}
+                    className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                  >
+                    <f.icon className="h-3 w-3 text-primary" />
+                    {f.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        /* Link input */
+        <div className="rounded-2xl border-2 border-dashed border-border bg-background p-4">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-secondary/70 text-primary">
+              <LinkIcon className="h-4 w-4" />
+            </span>
+            <input
+              type="url"
               value={input}
               onChange={(e) => {
                 setInput(e.target.value);
@@ -198,50 +330,54 @@ export function UploadZone() {
                 setSuccessMsg("");
               }}
               onKeyDown={handleKeyPress}
+              placeholder="Paste a YouTube or article link…"
               disabled={isProcessing}
+              className="h-9 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
+            {input && !isProcessing && (
+              <button
+                onClick={() => {
+                  setInput("");
+                  setErrorMsg("");
+                }}
+                aria-label="Clear link"
+                className="text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
-
-          <div className="flex items-center gap-2 w-full md:w-auto p-2 md:p-0">
-            <label className="cursor-pointer">
-              <input
-                type="file"
-                className="hidden"
-                onChange={handleFileChange}
-                accept=".pdf,.docx,.txt"
-                disabled={isProcessing}
-              />
-              <div className="bg-secondary/50 hover:bg-secondary text-primary h-12 w-12 flex items-center justify-center rounded-2xl transition-colors">
-                <Plus className="h-6 w-6" />
-              </div>
-            </label>
-            <Button
-              onClick={handleUpload}
-              disabled={(!input && !selectedFile) || isProcessing}
-              className="flex-1 md:flex-none text-white h-12 px-8 rounded-2xl shadow-lg shadow-primary/20 bg-blue-500 hover:bg-blue-600 transition-colors"
-            >
-              {isProcessing ? (
-                <span className="flex items-center gap-2">
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                  Analyzing...
-                </span>
-              ) : (
-                <>
-                  Analyze <Send className="ml-2 h-4 w-4" />
-                </>
-              )}
-            </Button>
-          </div>
+          <p className="mt-2 pl-[46px] text-xs text-muted-foreground">
+            <Youtube className="mr-1 inline h-3 w-3" />
+            Pastes become their own study workspace with summaries, flashcards and quizzes.
+          </p>
         </div>
-      </Card>
+      )}
 
-      <div className="flex flex-wrap justify-center gap-6 text-xs font-bold text-muted-foreground uppercase tracking-widest px-4">
-        <span className="flex items-center gap-1.5">
-          <FileText className="h-3 w-3" /> PDF / DOCX / TXT
-        </span>
-        <span className="flex items-center gap-1.5">
-          <LinkIcon className="h-3 w-3" /> YouTube / URLs
-        </span>
+      {/* Primary action */}
+      <div className="flex items-center justify-between gap-3">
+        <p className="hidden text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:block">
+          +50 XP per upload
+        </p>
+        <Button
+          onClick={handleUpload}
+          size="lg"
+          disabled={!canSubmit || isProcessing}
+          className="w-full sm:w-auto sm:px-5"
+        >
+          {isProcessing ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Analyzing…
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-4 w-4" />
+              Analyze
+              <ArrowRight className="h-4 w-4" />
+            </>
+          )}
+        </Button>
       </div>
     </div>
   );
